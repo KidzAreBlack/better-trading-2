@@ -141,6 +141,15 @@ export function FlashMessages() {
 
 // ---- Modal and forms ---------------------------------------------------------------
 
+// When the search form can't be changed: a site update (the form wasn't found), or the page-side
+// part of the extension not answering (usually fixed by reloading the page).
+export const searchFormProblem = (reason?: string) =>
+  flash.alert(
+    reason === 'no-form'
+      ? 'The trade site has changed, so Better Trading 2 can\u2019t edit its search form. Please check for an extension update.'
+      : 'Could not reach the search form. Reload the page and try again.'
+  );
+
 export function Modal(props: {title: string; onClose: () => void; children: ComponentChildren}) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && props.onClose();
@@ -151,7 +160,8 @@ export function Modal(props: {title: string; onClose: () => void; children: Comp
 
   return (
     <div class="bt-modal-wrapper">
-      <div class="bt-modal-overlay" onClick={props.onClose} />
+      {/* A single click outside the window is ignored (so a stray click doesn't lose what you typed); a double click closes it. */}
+      <div class="bt-modal-overlay" onDblClick={props.onClose} />
       <div class="bt-modal-dialog">
         <div class="bt-modal-container">
           <header class="bt-modal-header">

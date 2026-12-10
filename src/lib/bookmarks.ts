@@ -1,5 +1,6 @@
 import {local, storage} from './ext';
 import {fetchQuickFilters, isQuickFilter, saveQuickFilters} from './quick-filter-store';
+import {exportSettings, importSettings} from './settings';
 import {searchKey} from './search-link';
 import {base64Decode, base64Encode, emit, uniqueId} from './util';
 import type {TradeSiteVersion} from './trade-location';
@@ -147,34 +148,42 @@ export const deleteTrade = async (tradeId: string, folderId: string): Promise<vo
   await saveTrades((await fetchTrades(folderId)).filter((trade) => trade.id !== tradeId), folderId);
 };
 
-export const findTradeByLocation = async (location: {
+// The bookmark for this search, and the folder it's in. Active folders first, then archived ones;
+// among several matches, the first by name.
+export const findTradeEntryByLocation = async (location: {
   version: TradeSiteVersion;
   type: string | null;
   slug: string | null;
-}): Promise<BookmarkTrade | null> => {
+}): Promise<{trade: BookmarkTrade; folderId: string} | null> => {
   if (!location.type || !location.slug) return null;
 
   const folders = await fetchFolders();
-  const active: BookmarkTrade[] = [];
-  const archived: BookmarkTrade[] = [];
+  const active: {trade: BookmarkTrade; folderId: string}[] = [];
+  const archived: {trade: BookmarkTrade; folderId: string}[] = [];
   // Bookmarks are saved without a trade mode, so compare the searches with the mode left out.
   const target = await searchKey(location.slug);
 
   for (const folder of folders) {
     if (!folder.id) continue;
 
-    const matches: BookmarkTrade[] = [];
     for (const trade of await fetchTrades(folder.id)) {
       if (trade.location.version !== location.version || trade.location.type !== location.type) continue;
-      if (trade.location.slug === location.slug || (await searchKey(trade.location.slug)) === target) matches.push(trade);
+      if (trade.location.slug === location.slug || (await searchKey(trade.location.slug)) === target) {
+        (folder.archivedAt ? archived : active).push({trade, folderId: folder.id});
+      }
     }
-    (folder.archivedAt ? archived : active).push(...matches);
   }
 
   const candidates = active.length ? active : archived;
-  candidates.sort((a, b) => a.title.localeCompare(b.title));
+  candidates.sort((a, b) => a.trade.title.localeCompare(b.trade.title));
   return candidates[0] || null;
 };
+
+export const findTradeByLocation = async (location: {
+  version: TradeSiteVersion;
+  type: string | null;
+  slug: string | null;
+}): Promise<BookmarkTrade | null> => (await findTradeEntryByLocation(location))?.trade || null;
 
 // ---- Which folders are open (per browser) -------------------------------------
 
@@ -237,11 +246,13 @@ export const deserializeFolder = (serialized: string): [BookmarkFolder, Bookmark
 };
 
 // ---- Backup file of every folder (same file format as the original) -----------
-// Active folders, then archived ones, then (when there are any) your Quick filter presets.
-// Older versions read only the first two sections, so they still restore the bookmarks.
+// Active folders, then archived ones, then (when there are any) your Quick filter presets, then
+// your settings. Older versions read only the sections they know, so they still restore the
+// bookmarks (and presets).
 
 const SECTION_DELIMITER = '\n--------------------\n';
 const QUICK_FILTERS_PREFIX = 'quick-filters:';
+const SETTINGS_PREFIX = 'settings:';
 
 export const generateBackup = async (): Promise<string> => {
   const active: string[] = [];
@@ -255,12 +266,22 @@ export const generateBackup = async (): Promise<string> => {
   const sections = [active.join('\n'), archived.join('\n')];
   const quickFilters = await fetchQuickFilters();
   if (quickFilters.length) sections.push(QUICK_FILTERS_PREFIX + base64Encode(JSON.stringify(quickFilters)));
+  sections.push(SETTINGS_PREFIX + base64Encode(JSON.stringify(exportSettings())));
 
   return sections.join(SECTION_DELIMITER);
 };
 
-// A backup with no folders and no presets: only its dividers.
-export const isEmptyBackup = (text: string): boolean => !text.split(SECTION_DELIMITER).some((section) => section.trim());
+// A backup with no folders and no presets (settings alone don't count): nothing worth saving.
+export const isEmptyBackup = (text: string): boolean =>
+  !text.split(SECTION_DELIMITER).some((section) => section.trim() && !section.trim().startsWith(SETTINGS_PREFIX));
+
+const restoreSettings = (section: string): number => {
+  try {
+    return importSettings(JSON.parse(base64Decode(section.trim().slice(SETTINGS_PREFIX.length)))) ? 1 : 0;
+  } catch (_error) {
+    return 0;
+  }
+};
 
 // Presets from the file are added after yours; one you already have (same preset) is skipped.
 const restoreQuickFilters = async (section: string): Promise<number> => {
@@ -279,9 +300,9 @@ const restoreQuickFilters = async (section: string): Promise<number> => {
   }
 };
 
-// How many folders and presets were restored (0: the file had nothing to restore).
+// How many folders and presets were restored, plus 1 for settings (0: the file had nothing to restore).
 export const restoreBackup = async (data: string): Promise<number> => {
-  const [activeSection = '', archivedSection = '', quickFiltersSection = ''] = data.replace(/\r\n/g, '\n').split(SECTION_DELIMITER);
+  const [activeSection = '', archivedSection = '', ...extraSections] = data.replace(/\r\n/g, '\n').split(SECTION_DELIMITER);
   let restored = 0;
 
   const restore = async (section: string, archivedAt: string | null) => {
@@ -298,7 +319,10 @@ export const restoreBackup = async (data: string): Promise<number> => {
 
   await restore(activeSection, null);
   await restore(archivedSection, new Date().toUTCString());
-  restored += await restoreQuickFilters(quickFiltersSection);
+  for (const section of extraSections) {
+    if (section.trim().startsWith(QUICK_FILTERS_PREFIX)) restored += await restoreQuickFilters(section);
+    else if (section.trim().startsWith(SETTINGS_PREFIX)) restored += restoreSettings(section);
+  }
 
   return restored;
 };

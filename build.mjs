@@ -17,7 +17,7 @@ const GECKO_ID = 'better-trading-2@KidzAreBlack';
 const baseManifest = {
   manifest_version: 3,
   name: 'Better Trading 2',
-  description: 'Unofficial community rewrite of Better Trading: sidebar, bookmarks and search tools for the Path of Exile trade site.',
+  description: 'Bookmarks and search tools for the Path of Exile 1 & 2 trade sites. Unofficial rewrite of Better Trading, not affiliated with GGG.',
   version: pkg.version,
   homepage_url: 'https://github.com/KidzAreBlack/better-trading-2',
   icons: {16: 'assets/icon16.png', 32: 'assets/icon32.png', 48: 'assets/icon48.png', 128: 'assets/icon128.png'},

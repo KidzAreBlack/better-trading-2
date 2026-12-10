@@ -18,10 +18,12 @@ single codebase. It keeps the original's look and adds a few search tools on top
   matched are remembered and shown under the bookmark (e.g. "12 c ▼ · 523 listings · 2 hours ago"), with
   ▼ / ▲ when the lowest price went down or up since the visit before. Mixed currencies are compared with
   poe.ninja rates (PoE 1). A setting, on by default.
-- **Automatic backup**: a few seconds after your bookmarks or Quick filter presets change, they're saved to
+- **Automatic backup**: a few seconds after your bookmarks, Quick filter presets or settings change, they're saved to
   `Downloads/Better Trading 2/` as `firefox_backup.txt`, `chrome_backup.txt` and so on (one file per browser,
   overwritten each time). Restore it with Backup tools >
-  Restore from file; presets you already have aren't added twice. Can be turned off in Settings.
+  Restore from file; presets you already have aren't added twice, and your settings (on/off options, default
+  live-alert sound and volume, highlight colour) are applied. Your own sound files aren't included. Can be turned
+  off in Settings.
 - **Add build**: paste a Path of Building code or a pobb.in link and get a bookmark folder with a trade search
   for every item the build wears (gear, flasks and jewels). If the build has several loadouts (Leveling,
   Endgame…), pick which one to use: its gear and the jewels in its own passive tree are searched. Uniques are searched by name plus the mods of the version the build uses (no values, so any roll
@@ -39,8 +41,8 @@ single codebase. It keeps the original's look and adds a few search tools on top
   site's own Settings), and that stays the default. Turn on **Live search custom sound** in Settings (off by
   default) to pick another sound instead (Chime, Ding, Beep, or your own mp3 / wav / ogg files up to 1 MB each,
   with a volume slider); the site's sound is then muted, so only one plays.
-  Each bookmark can have its own sound (or none) in its Edit window, and a line above the live results shows
-  which sound that search uses. Optionally, a desktop notification while the trade tab is in the background
+  A line above the live results shows which sound that search uses; click it to play the sound or pick another
+  one for that search (saved on its bookmark when it is one, the same as the bookmark's Edit window). Optionally, a desktop notification while the trade tab is in the background
   (click it to go back to the tab).
 - **History** of the searches you run, shown as plain text, and **pinned items** for comparing results.
 - **Tabs**: choose which tabs the panel shows in Settings. Bookmarks, Bulk, History and Settings show by default;
@@ -128,6 +130,9 @@ npm run typecheck   # TypeScript check
 npm run watch       # rebuild on every change (readable, not minified)
 ```
 
+For a new version, change `version` in `package.json` and add its notes at the top of
+`src/lib/changelog.ts` (shown on the About page; a test checks the newest notes match the version).
+
 `npm run package` writes three files to `release/`:
 
 | File | Use |
@@ -160,7 +165,9 @@ data with `python3 scripts/build-tier-data.py <RePoE data folder> assets/data/po
 - `src/background.ts`: fetches poe.ninja prices and pobb.in builds for the page (content scripts cannot
   call other sites directly), writes the automatic backup file, and shows live search notifications.
   `src/lib/pob-import.ts` turns a Path of Building build into searches.
-- `src/page-world.ts`: runs inside the page itself, to add stat filters to the site's search form.
+- `src/page-world.ts`: runs inside the page itself, to change the site's search form (Quick filter presets,
+  + / − on mods) and to mute the site's own live search sound. It finds the form in the trade app's store,
+  and says clearly when a site update has moved it. `src/lib/changelog.ts`: the update notes on the About page.
 - `build.mjs`: the build and both manifests. `scripts/package.mjs`: the release zips.
 - `tests/`: integration tests run with jsdom.
 

@@ -1,4 +1,4 @@
-// Automatic bookmark backup: a few seconds after your bookmarks (or Quick filter presets) change, the same file the
+// Automatic bookmark backup: a few seconds after your bookmarks, Quick filter presets or settings change, the same file the
 // Backup button makes is saved to Downloads/Better Trading 2/<browser>_backup.txt (overwriting the
 // last one). The background script does the saving; nothing is saved when nothing changed.
 
@@ -66,6 +66,8 @@ export default function setupAutoBackup() {
 
   on('bookmarks-change', schedule);
   on('quick-filters-change', schedule);
+  on('live-alert-change', schedule); // default sound and volume
+  on('highlight-color-change', schedule);
   // Turning the setting on saves one right away (after the same short wait).
   on('settings-change', schedule);
 }

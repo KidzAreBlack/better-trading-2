@@ -540,12 +540,18 @@ test('bookmarks: create a folder, register the current trade, back up and restor
     };
     click(button(document, 'Save file'));
   });
+  // Your settings go in too: turn one on, and pick a highlight colour, sound and volume.
+  window.localStorage.setItem('bt-setting-price-summary', 'on');
+  window.localStorage.setItem('bt-highlight-color', '#aa3344');
+  window.localStorage.setItem('bt-live-alert-sound-choice', 'beep');
+  window.localStorage.setItem('bt-live-alert-volume', '40');
+  window.dispatchEvent(new window.StorageEvent('storage', {key: 'bt-setting-price-summary'}));
   const backup = await saveFile();
-  assert.match(backup, /^3:[A-Za-z0-9+/=_-]+\n-{20}\n\n-{20}\nquick-filters:[A-Za-z0-9+/=_-]+$/);
+  assert.match(backup, /^3:[A-Za-z0-9+/=_-]+\n-{20}\n\n-{20}\nquick-filters:[A-Za-z0-9+/=_-]+\n-{20}\nsettings:[A-Za-z0-9+/=_-]+$/);
 
-  // Without presets, the file is exactly the original format.
+  // Without presets, the original format, then the settings (older versions skip that part).
   await window.chrome.storage.local.set({'quick-filters': {value: [], expiresAt: null}});
-  assert.match(await saveFile(), /^3:[A-Za-z0-9+/=_-]+\n-{20}\n$/);
+  assert.match(await saveFile(), /^3:[A-Za-z0-9+/=_-]+\n-{20}\n\n-{20}\nsettings:[A-Za-z0-9+/=_-]+$/);
 
   // Restoring adds the presets you don't already have, after yours.
   const mine = {...corrupted, id: 'q9', label: 'Mine'};
@@ -561,6 +567,15 @@ test('bookmarks: create a folder, register the current trade, back up and restor
   assert.deepEqual(fresh.store['quick-filters'].value.map((filter) => filter.label), ['Mine', 'Res / Life', 'Corrupted']);
   assert.deepEqual(fresh.store['quick-filters'].value[2], corrupted);
   assert.equal(fresh.document.querySelector('.bt-flash-messages')?.textContent.includes('failed') ?? false, false);
+  // ...and the settings, including ones left at their default (Equivalent prices: on).
+  const ls = fresh.window.localStorage;
+  assert.equal(ls.getItem('bt-setting-price-summary'), 'on');
+  assert.equal(ls.getItem('bt-setting-equivalent-pricings'), 'on');
+  assert.equal(ls.getItem('bt-setting-tier-search'), 'off');
+  assert.equal(ls.getItem('bt-highlight-color'), '#aa3344');
+  assert.equal(ls.getItem('bt-live-alert-sound-choice'), 'beep');
+  assert.equal(ls.getItem('bt-live-alert-volume'), '40');
+  assert.equal(fresh.document.documentElement.style.getPropertyValue('--bt-highlight-color'), '#aa3344', 'applied straight away');
 });
 
 test('a folder can be deleted, with its bookmarks, from its menu', async () => {
@@ -1027,6 +1042,12 @@ test('About has no settings; every result option in Settings turns on and off at
   await sleep(50);
   assert.ok(document.querySelector('.bt-about-sections'), 'About is open');
   assert.equal(document.querySelectorAll('.bt-about-sections .bt-form-checkbox').length, 0);
+  // It opens with this version's update notes; earlier ones are folded away.
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const notes = document.querySelector('.bt-changelog');
+  assert.equal(notes.querySelector('.bt-about-section-title').textContent, `Update ${version}`, 'the newest notes are for this version');
+  assert.ok(notes.querySelectorAll(':scope > .bt-changelog-group li').length > 0);
+  assert.equal(notes.querySelector('.bt-changelog-earlier').open, false);
   click(aboutButton);
   await sleep(50);
 
@@ -1120,8 +1141,13 @@ test('Add build: a loadout brings its own tree jewels; Relics search as uniques'
   await sleep(500);
   assert.match(document.querySelector('.bt-modal-container').textContent, /Loadout/);
   assert.equal(document.querySelector('.bt-build-import-set').selectedOptions[0].textContent, '95', 'the build\'s open loadout is picked first');
+  // A single click outside the window keeps it open; a double click closes it.
   click(document.querySelector('.bt-modal-overlay'));
   await sleep(30);
+  assert.ok(document.querySelector('.bt-modal-container'), 'still open after a single click outside');
+  document.querySelector('.bt-modal-overlay').dispatchEvent(new window.MouseEvent('dblclick', {bubbles: true}));
+  await sleep(30);
+  assert.equal(document.querySelector('.bt-modal-container'), null, 'closed by a double click outside');
 
   await addBuild(document, window, LOADOUT_CODE, 'Endgame');
   const folder = store['bookmark-folders'].value[0];
@@ -1702,6 +1728,123 @@ test('Live search: a bookmarked search plays the sound picked on its bookmark', 
   assert.equal(store['bookmark-trades--f1'].value[1].sound, undefined, 'other bookmarks keep the default');
 });
 
+test('Live search: the alert line opens a menu to pick the sound for this search', async () => {
+  const trade = (id, title, slug, sound) => ({id, title, completedAt: null, location: {version: '1', type: 'search', slug}, ...(sound ? {sound} : {})});
+  const played = [];
+  const open = async (loaded) => {
+    loaded.window.AudioContext = class {
+      constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+      createGain() { return {gain: {value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {}}, connect() {}}; }
+      createOscillator() { const o = {type: '', frequency: {}, connect() {}, start: () => played.push(o.type), stop() {}}; return o; }
+      async resume() {}
+    };
+    click(loaded.document.querySelector('.bt-live-alert-badge'));
+    await sleep(80);
+    return loaded.document.querySelector('.bt-live-alert-menu');
+  };
+  const options = (menu) => [...menu.querySelectorAll('.bt-live-alert-option')];
+  const choose = async (loaded, label) => {
+    const menu = await open(loaded);
+    click(options(menu).find((option) => option.textContent === label));
+    await sleep(120);
+  };
+
+  // A search that isn't a bookmark: the pick is kept for this search.
+  const plain = await load({path: '/trade/search/Standard/abc123/live', settings: ['live-alert-sound'], local: {'bt-live-alert-sound-choice': 'chime'}});
+  await sleep(150);
+  const menu = await open(plain);
+  assert.ok(menu, 'clicking the line opens the menu');
+  assert.deepEqual(options(menu).map((option) => option.textContent), ['\u25B6 Play it', 'Default (Chime)', 'Trade site\u2019s sound', 'Chime', 'Ding', 'Beep', 'No sound']);
+  assert.equal(menu.querySelector('.bt-live-alert-menu-heading').textContent, 'Sound for this search');
+  assert.equal(options(menu).find((option) => option.getAttribute('aria-checked') === 'true').textContent, 'Default (Chime)');
+  // Escape closes it.
+  plain.document.dispatchEvent(new plain.window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  assert.equal(plain.document.querySelector('.bt-live-alert-menu'), null);
+
+  await choose(plain, 'Beep');
+  assert.equal(plain.document.querySelector('.bt-live-alert-menu'), null, 'picking closes the menu');
+  assert.deepEqual(plain.store['live-alert-search-sounds'].value, {'1:search:abc123': 'beep'});
+  assert.match(plain.document.querySelector('.bt-live-alert-badge').textContent, /Live alert: Beep \(this search\)/);
+  assert.deepEqual(played.slice(-1), ['square'], 'and plays it');
+  assert.equal(options(await open(plain)).find((option) => option.getAttribute('aria-checked') === 'true').textContent, 'Beep');
+  // A click elsewhere closes it.
+  plain.document.body.dispatchEvent(new plain.window.MouseEvent('click', {bubbles: true}));
+  assert.equal(plain.document.querySelector('.bt-live-alert-menu'), null);
+
+  await choose(plain, 'Default (Chime)');
+  assert.deepEqual(plain.store['live-alert-search-sounds'].value, {});
+  assert.match(plain.document.querySelector('.bt-live-alert-badge').textContent, /Live alert: Chime \(default sound\)/);
+
+  // A bookmarked search: the pick is saved on the bookmark.
+  const marked = await load({
+    path: '/trade/search/Standard/abc123/live',
+    settings: ['live-alert-sound'],
+    stored: {
+      'bookmark-folders': {value: [{id: 'f1', title: 'Gear', version: '1', icon: null, archivedAt: null}], expiresAt: null},
+      'bookmark-trades--f1': {value: [trade('t1', 'Cheap Mageblood', 'abc123')], expiresAt: null},
+    },
+  });
+  await sleep(150);
+  assert.equal((await open(marked)).querySelector('.bt-live-alert-menu-heading').textContent, 'Sound for bookmark \u201CCheap Mageblood\u201D');
+  click(marked.document.querySelector('.bt-live-alert-badge')); // clicking the line again closes it
+  await sleep(50);
+  assert.equal(marked.document.querySelector('.bt-live-alert-menu'), null);
+  await choose(marked, 'No sound');
+  assert.equal(marked.store['bookmark-trades--f1'].value[0].sound, 'none');
+  assert.equal(marked.store['live-alert-search-sounds'], undefined, 'not kept as a search sound too');
+  assert.match(marked.document.querySelector('.bt-live-alert-badge').textContent, /Live alert: No sound \(bookmark .Cheap Mageblood.\)/);
+  await choose(marked, 'Default (Trade site\u2019s sound)');
+  assert.equal(marked.store['bookmark-trades--f1'].value[0].sound, undefined);
+  assert.equal(marked.store['bookmark-trades--f1'].value[0].title, 'Cheap Mageblood', 'the rest of the bookmark is kept');
+});
+
+test('Moving bookmarks and folders shows a gold line where they will land, including the last spot', async () => {
+  const trade = (id, title) => ({id, title, completedAt: null, location: {version: '1', type: 'search', slug: id}});
+  const folder = (id, title) => ({id, title, version: '1', icon: null, archivedAt: null});
+  const {document, window, store} = await load({
+    local: {'bt-bookmark-folders-expansion': 'f1'},
+    stored: {
+      'bookmark-folders': {value: [folder('f1', 'Gear'), folder('f2', 'Maps'), folder('f3', 'Flasks')], expiresAt: null},
+      'bookmark-trades--f1': {value: [trade('t1', 'Ring'), trade('t2', 'Amulet'), trade('t3', 'Belt')], expiresAt: null},
+    },
+  });
+  await sleep(200);
+  const drag = (name, element) => element.dispatchEvent(new window.Event(name, {bubbles: true, cancelable: true}));
+  const lines = (selector) => [...document.querySelectorAll(selector)].map((element) =>
+    element.classList.contains('is-drop-before') ? 'above' : element.classList.contains('is-drop-after') ? 'below' : '');
+  const rows = () => [...document.querySelectorAll('.bt-folder-trade')];
+
+  // Ring dragged onto Belt, the last bookmark: the line is under Belt, and Ring ends up last.
+  drag('dragstart', rows()[0]);
+  drag('dragover', rows()[2]);
+  await sleep(30);
+  assert.deepEqual(lines('.bt-folder-trade'), ['', '', 'below']);
+  drag('drop', rows()[2]);
+  drag('dragend', rows()[0]);
+  await sleep(150);
+  assert.deepEqual(store['bookmark-trades--f1'].value.map((item) => item.title), ['Amulet', 'Belt', 'Ring']);
+  assert.deepEqual(lines('.bt-folder-trade'), ['', '', ''], 'the line goes away after the drop');
+
+  // Moving up: the line is above the bookmark it goes before.
+  drag('dragstart', rows()[2]);
+  drag('dragover', rows()[0]);
+  await sleep(30);
+  assert.deepEqual(lines('.bt-folder-trade'), ['above', '', '']);
+  drag('dragend', rows()[2]);
+  await sleep(30);
+
+  // Folders work the same: Gear onto Flasks, the last folder.
+  const folders = () => [...document.querySelectorAll('.bt-bookmarks-folder-wrapper')];
+  drag('dragstart', folders()[0]);
+  drag('dragover', folders()[2]);
+  await sleep(30);
+  assert.deepEqual(lines('.bt-bookmarks-folder-wrapper'), ['', '', 'below']);
+  drag('drop', folders()[2]);
+  drag('dragend', folders()[0]);
+  await sleep(150);
+  assert.deepEqual(store['bookmark-folders'].value.map((item) => item.title), ['Maps', 'Flasks', 'Gear']);
+});
+
 test('Price on bookmarks: opening a bookmarked search remembers its lowest price and listing count', async () => {
   const trade = (id, title, slug) => ({id, title, completedAt: null, location: {version: '1', type: 'search', slug}});
   const previousVisit = {lowest: '9 c', lowestChaos: 9, count: 40, isCountExact: true, at: new Date(Date.now() - 86400000).toISOString()};
@@ -2010,6 +2153,67 @@ test('Live search: the trade site\'s own sound is the default; another sound cho
   assert.equal(off.sitePlays(), 1);
 });
 
+test('Quick filters and + on mods work on the Vue 3 trade site (search form in its store, changed through commits)', async () => {
+  const corrupted = {id: 'q1', version: '1', label: 'Corrupted', group: 'misc_filters', filter: 'corrupted', value: {}, valueText: 'Yes / No', yesNo: true};
+  const life = {id: 'q2', version: '1', label: 'Life', group: '', filter: '', value: {}, valueText: '', stats: [{id: 'pseudo.pseudo_total_life', min: 70}]};
+  const {window, document} = await load({stored: {'quick-filters': {value: [corrupted, life], expiresAt: null}}});
+  // window.app is just the page's empty <div id="app"> now; the trade app is on #trade, with a
+  // strict Vuex store: a change outside _withCommit is recorded, like the store's own warning.
+  const outside = [];
+  const store = {_committing: false, _withCommit(fn) { const was = this._committing; this._committing = true; fn(); this._committing = was; }};
+  const watch = (target, path) => new window.Proxy(target, {
+    get: (object, key) => (object[key] && typeof object[key] === 'object' ? watch(object[key], `${path}.${String(key)}`) : object[key]),
+    set: (object, key, value) => { if (!store._committing) outside.push(`${path}.${String(key)}`); object[key] = value; return true; },
+    deleteProperty: (object, key) => { if (!store._committing) outside.push(`delete ${path}.${String(key)}`); delete object[key]; return true; },
+  });
+  const persistent = {filters: {}, stats: [{type: 'and', filters: []}]};
+  store.state = {persistent: watch(persistent, 'persistent')};
+  const trade = document.getElementById('trade') || document.body.appendChild(Object.assign(document.createElement('div'), {id: 'trade'}));
+  trade.__vue_app__ = {config: {globalProperties: {$store: store}}};
+  window.app = Object.assign(document.createElement('div'), {id: 'app'});
+  window.eval(readFileSync(new URL('../dist/chrome/page.js', import.meta.url), 'utf8'));
+  await sleep(150);
+
+  const bar = document.getElementById('bt-quick-filters');
+  const preset = (label) => [...bar.querySelectorAll('.bt-quick-filter')].find((item) => item.textContent.includes(label));
+  const alerts = () => document.querySelector('.bt-flash-messages')?.textContent || '';
+  click(preset('Corrupted').querySelector('.bt-quick-filter-choice.is-yes'));
+  await sleep(100);
+  assert.deepEqual(JSON.parse(JSON.stringify(persistent.filters.misc_filters)), {filters: {corrupted: {option: 'true'}}, disabled: false});
+  click(preset('Corrupted').querySelector('.bt-quick-filter-choice.is-no'));
+  await sleep(100);
+  assert.deepEqual(JSON.parse(JSON.stringify(persistent.filters.misc_filters.filters.corrupted)), {option: 'false'});
+  const [minus, plus] = preset('Life').querySelectorAll('.bt-quick-filter-choice');
+  click(plus);
+  await sleep(100);
+  assert.deepEqual(JSON.parse(JSON.stringify(persistent.stats[0].filters)), [{id: 'pseudo.pseudo_total_life', value: {min: 70}, disabled: false}]);
+  click(minus);
+  await sleep(100);
+  assert.deepEqual(JSON.parse(JSON.stringify(persistent.stats[0].filters)), []);
+  assert.doesNotMatch(alerts(), /Could not reach the search form/, 'no error');
+  assert.deepEqual(outside, [], 'every change went through the store');
+
+  // If the app moves to another element, its store is still found.
+  delete trade.__vue_app__;
+  const moved = document.body.appendChild(Object.assign(document.createElement('main'), {id: 'trade-app'}));
+  moved.__vue_app__ = {config: {globalProperties: {$store: store}}};
+  click(preset('Corrupted').querySelector('.bt-quick-filter-choice.is-yes'));
+  await sleep(100);
+  assert.deepEqual(JSON.parse(JSON.stringify(persistent.filters.misc_filters.filters.corrupted)), {option: 'true'});
+  assert.equal(alerts(), '', 'still no error');
+
+  // If the form can't be found at all, the message says the site has changed (not "reload").
+  delete moved.__vue_app__;
+  const warnings = [];
+  window.console.warn = (message) => warnings.push(String(message));
+  click(preset('Corrupted').querySelector('.bt-quick-filter-choice.is-no'));
+  await sleep(100);
+  assert.match(alerts(), /The trade site has changed, so Better Trading 2 can.t edit its search form\. Please check for an extension update\./);
+  click(preset('Corrupted').querySelector('.bt-quick-filter-choice.is-no'));
+  await sleep(100);
+  assert.equal(warnings.filter((warning) => /Better Trading 2/.test(warning)).length, 1, 'one console warning for whoever debugs it');
+});
+
 test('Quick filters: a set of stats under your own name; + puts them in Stat Filters, − takes them out; editable', async () => {
   const STATS = {result: [
     {id: 'pseudo', label: 'Pseudo', entries: [
@@ -2031,24 +2235,34 @@ test('Quick filters: a set of stats under your own name; + puts them in Stat Fil
   click([...bar.querySelectorAll('.bt-quick-filter-kind')].find((b) => b.textContent.trim() === 'Stats'));
   await sleep(100);
   const query = () => bar.querySelector('.bt-quick-stat-query');
-  const matches = () => [...bar.querySelectorAll('.bt-quick-stat-match')].map((m) => m.textContent);
+  const matches = () => [...bar.querySelectorAll('.bt-quick-stat-group, .bt-quick-stat-match')].map((m) => (m.classList.contains('bt-quick-stat-group') ? `[${m.textContent}]` : m.textContent));
 
   query().focus();
   type(query(), 'total life');
   await sleep(30);
-  assert.deepEqual(matches(), ['Pseudo+# total maximum Life']);
+  // Each kind of stat starts with its heading.
+  assert.deepEqual(matches(), ['[Pseudo]', 'Pseudo+# total maximum Life']);
+  type(query(), 'maximum life');
+  await sleep(30);
+  assert.deepEqual(matches(), ['[Pseudo]', 'Pseudo+# total maximum Life', '[Explicit]', 'Explicit+# to maximum Life']);
+  type(query(), 'total life');
+  await sleep(30);
   // Clicking elsewhere hides the list; back in the box, it shows again.
   query().blur();
   await sleep(30);
   assert.deepEqual(matches(), []);
   query().focus();
   await sleep(30);
-  assert.deepEqual(matches(), ['Pseudo+# total maximum Life']);
+  assert.deepEqual(matches(), ['[Pseudo]', 'Pseudo+# total maximum Life']);
   click(bar.querySelector('.bt-quick-stat-match'));
   await sleep(30);
   query().focus();
   type(query(), 'res');
   await sleep(30);
+  // One heading per kind, where each kind starts.
+  const headings = [...bar.querySelectorAll('.bt-quick-stat-group')].map((m) => m.textContent);
+  assert.ok(headings.length >= 1);
+  assert.equal(new Set(headings).size, headings.length, 'no kind gets two headings');
   click(bar.querySelector('.bt-quick-stat-match'));
   await sleep(30);
   assert.equal(bar.querySelectorAll('.bt-quick-stat-row').length, 2);

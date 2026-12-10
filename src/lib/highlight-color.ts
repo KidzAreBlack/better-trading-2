@@ -1,4 +1,5 @@
 import {local} from './ext';
+import {emit} from './util';
 
 // Colour used to highlight the mods you are looking for in the results.
 // Picked in the Settings tab; green unless changed.
@@ -24,4 +25,5 @@ export const applyHighlightColor = (): void => {
 export const setHighlightColor = (color: string): void => {
   local.set(STORAGE_KEY, color);
   applyHighlightColor();
+  emit('highlight-color-change'); // e.g. so the automatic backup saves it
 };

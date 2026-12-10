@@ -7,7 +7,7 @@
 
 import {isEnabled} from '../lib/settings';
 import {on} from '../lib/util';
-import {flash} from '../ui/common';
+import {flash, searchFormProblem} from '../ui/common';
 
 const GROUP_NAMES = {and: 'And', not: 'Not'} as const;
 
@@ -41,7 +41,7 @@ const addToSearch = async (id: string, type: 'and' | 'not', text: string) => {
 
   if (answer === 'added') flash.success(`Added to the ${group} group: ${text}`);
   else if (answer === 'exists') flash.alert(`Already in the ${group} group: ${text}`);
-  else flash.alert('Could not reach the search form. Reload the page and try again.');
+  else searchFormProblem(answer);
 };
 
 const button = (type: 'and' | 'not', id: string, text: string) => {

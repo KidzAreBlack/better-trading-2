@@ -2,7 +2,8 @@
 // finds new items. Only new items the site adds above the ones already shown count, so the
 // first results and "Load more" don't set it off. One alert per batch of new items.
 
-import {findTradeByLocation} from '../lib/bookmarks';
+import {fetchTrades, findTradeEntryByLocation, saveTrades} from '../lib/bookmarks';
+import {searchKey} from '../lib/search-link';
 import {local, sendMessage, storage} from '../lib/ext';
 import {onPageChange} from '../lib/page-watch';
 import {isEnabled} from '../lib/settings';
@@ -24,6 +25,8 @@ export type SoundChoice = string;
 const CHOICE_KEY = 'live-alert-sound-choice';
 const VOLUME_KEY = 'live-alert-volume';
 const LIBRARY_KEY = 'live-alert-custom-sounds';
+const SEARCH_SOUNDS_KEY = 'live-alert-search-sounds'; // sounds picked for searches that aren't bookmarks
+const MAX_SEARCH_SOUNDS = 300;
 const OLD_CUSTOM_KEY = 'live-alert-custom-sound'; // the single custom sound of the first version
 const MAX_CUSTOM_BYTES = 1024 * 1024;
 export const NO_SOUND = 'none';
@@ -202,48 +205,164 @@ const rowSummary = (row: Element): string => {
 };
 
 // ---- Which sound this live search uses ----------------------------------------------------
-// The sound picked on its bookmark, or the default one from Settings.
+// The sound picked on its bookmark (or for this search, when it isn't a bookmark), otherwise
+// the default one from Settings.
 
 interface SearchSound {
   slug: string;
   choice: SoundChoice;
-  bookmark: string | null; // the bookmark's title
+  source: 'bookmark' | 'search' | 'default';
+  bookmark: {title: string; folderId: string; id: string} | null;
 }
 
 let searchSound: SearchSound | null = null;
+
+// Searches are compared without their trade mode, so the live and normal pages share a sound.
+const searchSoundKey = async (location: {version: string; type: string | null; slug: string | null}) =>
+  location.type && location.slug ? `${location.version}:${location.type}:${await searchKey(location.slug)}` : null;
+
+const getSearchSounds = async (): Promise<Record<string, SoundChoice>> => (await storage.get<Record<string, SoundChoice>>(SEARCH_SOUNDS_KEY)) || {};
 
 const loadSearchSound = async (): Promise<SearchSound> => {
   const location = currentLocation();
   const slug = location.slug || '';
   if (searchSound?.slug === slug) return searchSound;
-  const trade = await findTradeByLocation(location);
-  const loaded = {slug, choice: trade?.sound || getSoundChoice(), bookmark: trade?.title || null};
+  const entry = await findTradeEntryByLocation(location);
+  const bookmark = entry && {title: entry.trade.title, folderId: entry.folderId, id: entry.trade.id || ''};
+  let loaded: SearchSound;
+  if (entry?.trade.sound) {
+    loaded = {slug, choice: entry.trade.sound, source: 'bookmark', bookmark};
+  } else {
+    const key = entry ? null : await searchSoundKey(location);
+    const picked = key ? (await getSearchSounds())[key] : undefined;
+    loaded = picked ? {slug, choice: picked, source: 'search', bookmark} : {slug, choice: getSoundChoice(), source: 'default', bookmark};
+  }
   if (currentLocation().slug === slug) searchSound = loaded;
   return loaded;
 };
 
+// Picks the sound for the search on screen (null: back to the default from Settings). On a
+// bookmarked search it's saved on the bookmark, the same as its Edit window.
+const setSearchSound = async (choice: SoundChoice | null): Promise<void> => {
+  const location = currentLocation();
+  const entry = await findTradeEntryByLocation(location);
+  searchSound = null;
+  if (entry) {
+    // The bookmark is replaced as a whole, so going back to the default removes its sound.
+    const {sound: _old, ...trade} = entry.trade;
+    const updated = choice ? {...trade, sound: choice} : trade;
+    const trades = await fetchTrades(entry.folderId);
+    await saveTrades(trades.map((existing) => (existing.id === entry.trade.id ? updated : existing)), entry.folderId);
+    return;
+  }
+  const key = await searchSoundKey(location);
+  if (!key) return;
+  const sounds = await getSearchSounds();
+  delete sounds[key];
+  if (choice) sounds[key] = choice;
+  // Only the most recent ones are kept (oldest picks first out).
+  const keys = Object.keys(sounds);
+  keys.slice(0, Math.max(0, keys.length - MAX_SEARCH_SOUNDS)).forEach((old) => delete sounds[old]);
+  await storage.set(SEARCH_SOUNDS_KEY, sounds);
+  emit('live-alert-change');
+};
+
 const BADGE_CLASS = 'bt-live-alert-badge';
+const WRAPPER_CLASS = 'bt-live-alert';
 let badgeText = '';
 
-// A line above the live results saying which sound will play (click it to hear it).
+// ---- The line above the live results: which sound will play, and a menu to change it ----
+
+let closeMenu: (() => void) | null = null;
+let isOpening = false;
+
+const openMenu = async (wrapper: HTMLElement) => {
+  if (closeMenu) {
+    closeMenu();
+    return;
+  }
+  if (isOpening) return;
+  isOpening = true;
+  const sound = await loadSearchSound();
+  const defaultLabel = await soundLabel(getSoundChoice());
+  const menu = document.createElement('div');
+  menu.className = 'bt-live-alert-menu';
+  menu.setAttribute('role', 'menu');
+
+  const item = (label: string, onPick: () => void, checked?: boolean) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `bt-contextual-menu-item bt-live-alert-option${checked ? ' is-checked' : ''}`;
+    button.setAttribute('role', checked === undefined ? 'menuitem' : 'menuitemradio');
+    if (checked !== undefined) button.setAttribute('aria-checked', String(checked));
+    button.textContent = label;
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onPick();
+    });
+    menu.append(button);
+  };
+  const pick = (choice: SoundChoice | null) => {
+    closeMenu?.();
+    void setSearchSound(choice).then(() => playAlertSound(choice || getSoundChoice()));
+  };
+  const picked = sound.source === 'default' ? null : sound.choice;
+
+  item('▶ Play it', () => void playAlertSound(sound.choice));
+  menu.append(Object.assign(document.createElement('div'), {className: 'bt-live-alert-menu-heading', textContent: sound.bookmark ? `Sound for bookmark “${sound.bookmark.title}”` : 'Sound for this search'}));
+  item(`Default (${defaultLabel})`, () => pick(null), picked === null);
+  for (const option of await listSounds()) item(option.label, () => pick(option.value), picked === option.value);
+  item('No sound', () => pick(NO_SOUND), picked === NO_SOUND);
+
+  isOpening = false;
+  wrapper.append(menu);
+  wrapper.classList.add('is-open');
+
+  const onOutside = (event: Event) => {
+    if (!wrapper.contains(event.target as Node)) closeMenu?.();
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') closeMenu?.();
+  };
+  // Added after this click has finished, so it doesn't close the menu straight away.
+  window.setTimeout(() => {
+    document.addEventListener('click', onOutside, true);
+    document.addEventListener('keydown', onKey, true);
+  });
+  closeMenu = () => {
+    menu.remove();
+    wrapper.classList.remove('is-open');
+    document.removeEventListener('click', onOutside, true);
+    document.removeEventListener('keydown', onKey, true);
+    closeMenu = null;
+  };
+};
+
 const placeBadge = () => {
-  const existing = document.querySelector<HTMLElement>(`.${BADGE_CLASS}`);
+  const existing = document.querySelector<HTMLElement>(`.${WRAPPER_CLASS}`);
   const resultset = document.querySelector('.resultset');
   if (!badgeText || !resultset || !isActive() || !isEnabled('live-alert-sound')) {
+    closeMenu?.();
     existing?.remove();
     return;
   }
-  const badge = existing || document.createElement('button');
+  const wrapper = existing || document.createElement('div');
   if (!existing) {
+    wrapper.className = WRAPPER_CLASS;
+    const badge = document.createElement('button');
     badge.className = BADGE_CLASS;
-    badge.setAttribute('type', 'button');
-    badge.title = 'Play it';
-    badge.addEventListener('click', () => void loadSearchSound().then((sound) => playAlertSound(sound.choice)));
+    badge.type = 'button';
+    badge.title = 'Pick the sound for this search';
+    badge.setAttribute('aria-haspopup', 'menu');
+    badge.addEventListener('click', () => void openMenu(wrapper));
+    wrapper.append(badge);
   }
-  if (badge.textContent !== badgeText) badge.textContent = badgeText;
+  const badge = wrapper.querySelector<HTMLElement>(`.${BADGE_CLASS}`)!;
+  const text = `${badgeText} ▾`;
+  if (badge.textContent !== text) badge.textContent = text;
   // Above the price summary when it shows, otherwise right above the results.
   const anchor = resultset.previousElementSibling?.classList.contains('bt-price-summary') ? resultset.previousElementSibling : resultset;
-  if (badge.nextElementSibling !== anchor) anchor.before(badge);
+  if (wrapper.nextElementSibling !== anchor) anchor.before(wrapper);
 };
 
 // Mutes the site's own live search sound while another sound is chosen for this search.
@@ -264,7 +383,9 @@ const refreshBadge = async () => {
   const sound = await loadSearchSound();
   muteSiteSound(sound.choice !== SITE_SOUND);
   const label = await soundLabel(sound.choice);
-  badgeText = `\u{1F514} Live alert: ${label}${sound.bookmark ? ` (bookmark \u201C${sound.bookmark}\u201D)` : ' (default sound)'}`;
+  const from =
+    sound.source === 'bookmark' && sound.bookmark ? ` (bookmark \u201C${sound.bookmark.title}\u201D)` : sound.source === 'search' ? ' (this search)' : ' (default sound)';
+  badgeText = `\u{1F514} Live alert: ${label}${from}`;
   placeBadge();
 };
 
@@ -277,7 +398,7 @@ const alert = async (count: number, first: Element) => {
     const what = count > 1 ? `${count} new items` : 'new item';
     void sendMessage({
       query: 'notify',
-      title: sound.bookmark ? `${sound.bookmark}: ${what}` : `Live search: ${what}`,
+      title: sound.bookmark ? `${sound.bookmark.title}: ${what}` : `Live search: ${what}`,
       message: rowSummary(first),
     });
   }
@@ -293,7 +414,7 @@ const isActive = () => currentLocation().isLive && (isEnabled('live-alert-sound'
 const check = () => {
   if (!isActive()) {
     if (seen.size) seen = new Set();
-    if (document.querySelector(`.${BADGE_CLASS}`)) placeBadge();
+    if (document.querySelector(`.${WRAPPER_CLASS}`)) placeBadge();
     return;
   }
   placeBadge();

@@ -5,7 +5,7 @@ with the README: always say this is an **unofficial community rewrite**.
 
 ## Short description (both stores; also in manifest.json)
 
-Unofficial community rewrite of Better Trading: sidebar, bookmarks and search tools for the Path of Exile trade site.
+Bookmarks and search tools for the Path of Exile 1 & 2 trade sites. Unofficial rewrite of Better Trading, not affiliated with GGG.
 
 ## Long description
 

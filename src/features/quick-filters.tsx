@@ -7,7 +7,7 @@
 //
 // The search form lives in the page's own code, so the change is made by page-world.ts.
 
-import {render} from 'preact';
+import {Fragment, render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {onPageChange} from '../lib/page-watch';
 import {fetchQuickFilters, saveQuickFilters} from '../lib/quick-filter-store';
@@ -16,7 +16,7 @@ import {isEnabled} from '../lib/settings';
 import {apiBase, pageFetch} from '../lib/trade-api';
 import {currentLocation, type TradeSiteVersion} from '../lib/trade-location';
 import {on} from '../lib/util';
-import {flash} from '../ui/common';
+import {searchFormProblem} from '../ui/common';
 import {FaIcon} from '../ui/icons';
 
 const BAR_ID = 'bt-quick-filters';
@@ -129,23 +129,26 @@ const rangeText = (min?: number, max?: number) =>
 
 let nextKey = 1;
 
-const askPage = (request: Record<string, unknown>): Promise<boolean> =>
+// The page's answer: done, or why not ('no-form': the site has changed; none: no answer).
+type PageAnswer = {done: boolean; reason?: string};
+
+const askPage = (request: Record<string, unknown>): Promise<PageAnswer> =>
   new Promise((resolve) => {
     const key = `q${nextKey++}`;
-    const finish = (done: boolean) => {
+    const finish = (answer: PageAnswer) => {
       window.removeEventListener('bt-quick-filter-result', listener);
       window.clearTimeout(timer);
-      resolve(done);
+      resolve(answer);
     };
     const listener = (event: Event) => {
       try {
         const result = JSON.parse(String((event as CustomEvent).detail));
-        if (result.key === key) finish(Boolean(result.done));
+        if (result.key === key) finish({done: Boolean(result.done), reason: result.reason});
       } catch (_error) {
         // Not our answer.
       }
     };
-    const timer = window.setTimeout(() => finish(false), 1000);
+    const timer = window.setTimeout(() => finish({done: false}), 1000);
     window.addEventListener('bt-quick-filter-result', listener);
     window.dispatchEvent(
       new CustomEvent('bt-quick-filter', {
@@ -154,8 +157,8 @@ const askPage = (request: Record<string, unknown>): Promise<boolean> =>
     );
   });
 
-const done = (ok: boolean) => {
-  if (!ok) flash.alert('Could not reach the search form. Reload the page and try again.');
+const done = (answer: PageAnswer) => {
+  if (!answer.done) searchFormProblem(answer.reason);
 };
 
 const apply = async (filter: QuickFilter, value: QuickFilter['value']) => done(await askPage({group: filter.group, filter: filter.filter, value}));
@@ -512,18 +515,25 @@ function StatsForm(props: FormProps) {
         />
         {isSearching && matches.length > 0 && (
           <div class="bt-quick-stat-matches">
-            {matches.map((stat) => (
-              <button
-                type="button"
-                key={stat.id}
-                class="bt-quick-stat-match"
-                // Pressing on a match would take the cursor out of the stat box (closing the list) before the click lands.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => addRow(stat)}
-              >
-                <span class="bt-quick-stat-kind">{stat.kind}</span>
-                {stat.text}
-              </button>
+            {matches.map((stat, index) => (
+              <Fragment key={stat.id}>
+                {/* A heading where each kind starts (Pseudo, Explicit...), like the site's own stat list. */}
+                {(index === 0 || matches[index - 1].kind !== stat.kind) && (
+                  <div class="bt-quick-stat-group" onMouseDown={(event) => event.preventDefault()}>
+                    {stat.kind}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  class="bt-quick-stat-match"
+                  // Pressing on a match would take the cursor out of the stat box (closing the list) before the click lands.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => addRow(stat)}
+                >
+                  <span class="bt-quick-stat-kind">{stat.kind}</span>
+                  {stat.text}
+                </button>
+              </Fragment>
             ))}
           </div>
         )}

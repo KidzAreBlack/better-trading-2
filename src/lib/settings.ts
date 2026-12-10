@@ -1,4 +1,5 @@
 import {local} from './ext';
+import {applyHighlightColor} from './highlight-color';
 import {emit} from './util';
 
 // Options shown in the Settings tab. `defaultOn` decides the first-time state.
@@ -69,3 +70,50 @@ window.addEventListener('storage', (event) => {
   cache.clear();
   emit('settings-change');
 });
+
+// ---- In backup files ----------------------------------------------------------------------
+// Every on/off setting, plus the default live-alert sound, its volume and the highlight colour.
+// (Your own sound files aren't included: each one can be up to 1 MB.)
+
+const BACKED_UP_VALUES: Record<string, (value: string) => boolean> = {
+  'live-alert-sound-choice': (value) => /^[\w:-]{1,60}$/.test(value),
+  'live-alert-volume': (value) => /^\d{1,3}$/.test(value) && Number(value) <= 100,
+  'highlight-color': (value) => /^#[0-9a-f]{6}$/i.test(value),
+};
+
+export interface BackedUpSettings {
+  settings: Partial<Record<SettingKey, boolean>>;
+  values: Record<string, string>;
+}
+
+export const exportSettings = (): BackedUpSettings => ({
+  settings: Object.fromEntries((Object.keys(SETTINGS) as SettingKey[]).map((key) => [key, isEnabled(key)])),
+  values: Object.fromEntries(
+    Object.keys(BACKED_UP_VALUES)
+      .map((key) => [key, local.get(key)])
+      .filter((entry): entry is [string, string] => entry[1] !== null)
+  ),
+});
+
+// Applies settings from a backup file; anything unknown or invalid is left out. Returns whether anything was applied.
+export const importSettings = (data: unknown): boolean => {
+  const backup = data as Partial<BackedUpSettings> | null;
+  if (!backup || typeof backup !== 'object') return false;
+  let applied = false;
+  for (const [key, value] of Object.entries(backup.settings || {})) {
+    if (!(key in SETTINGS) || typeof value !== 'boolean') continue;
+    local.set(`setting-${key}`, value ? 'on' : 'off');
+    applied = true;
+  }
+  for (const [key, value] of Object.entries(backup.values || {})) {
+    if (!BACKED_UP_VALUES[key] || typeof value !== 'string' || !BACKED_UP_VALUES[key](value)) continue;
+    local.set(key, value);
+    applied = true;
+  }
+  if (!applied) return false;
+  cache.clear();
+  applyHighlightColor();
+  emit('settings-change');
+  emit('live-alert-change');
+  return true;
+};

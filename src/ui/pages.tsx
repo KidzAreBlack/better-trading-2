@@ -9,6 +9,7 @@ import {tradeUrl} from '../lib/trade-location';
 import {sleep, timeAgo} from '../lib/util';
 import {FaIcon} from './icons';
 import {AlertMessage, Button, Checkbox, flash, Mount, useLoaded, useTradeModeSlugs} from './common';
+import {CHANGELOG, type ChangelogEntry} from '../lib/changelog';
 
 declare const __VERSION__: string;
 
@@ -218,10 +219,55 @@ function LiveAlertSoundOptions() {
   );
 }
 
+function ChangelogLists(props: {entry: ChangelogEntry}) {
+  const lists: [string, string, string[] | undefined][] = [
+    ['New', '\u2728', props.entry.features],
+    ['Changes', '\u{1F527}', props.entry.changes],
+    ['Bug fixes', '\u{1F41B}', props.entry.fixes],
+  ];
+  return (
+    <>
+      {lists
+        .filter(([, , items]) => items?.length)
+        .map(([heading, emoji, items]) => (
+          <div key={heading} class="bt-changelog-group">
+            <h2 class="bt-changelog-heading">
+              {heading} {emoji}
+            </h2>
+            <ul class="bt-changelog-list">
+              {items!.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+    </>
+  );
+}
+
 export function About() {
+  const [latest, ...earlier] = CHANGELOG;
   return (
     <>
       <div class="bt-about-sections">
+        {latest && (
+          <section class="bt-about-section bt-changelog">
+            <h1 class="bt-about-section-title">{latest.title}</h1>
+            <ChangelogLists entry={latest} />
+            {earlier.length > 0 && (
+              <details class="bt-changelog-earlier">
+                <summary>Earlier updates</summary>
+                {earlier.map((entry) => (
+                  <div key={entry.version} class="bt-changelog-entry">
+                    <h1 class="bt-changelog-entry-title">{entry.title}</h1>
+                    <ChangelogLists entry={entry} />
+                  </div>
+                ))}
+              </details>
+            )}
+          </section>
+        )}
+
         <section class="bt-about-section">
           <h1 class="bt-about-section-title">On GitHub</h1>
           <p class="bt-about-section-description">To contribute, report issues or simply browse the code.</p>

@@ -1,5 +1,6 @@
 // Runs inside the trade page itself (not the extension's isolated world), because only
-// the page can reach the site's search form state (window.app.state).
+// the page can reach the site's search form state: the Vuex store of the trade app
+// (since the site moved to Vue 3), or window.app.state on the older site.
 //
 // The content script asks for a stat filter with a "bt-stat-filter" event; this adds it
 // to the search form and answers with "bt-stat-filter-result". Details travel as JSON
@@ -17,13 +18,112 @@ interface StatGroup {
   disabled?: boolean;
 }
 
-type Answer = 'added' | 'exists' | 'failed';
+// ---- The search form's state ------------------------------------------------------------
+
+interface SearchForm {
+  filters: Record<string, FilterGroupState | undefined>;
+  stats: StatGroup[];
+  // Runs a change. On the new site it goes through the store's own commit wrapper: the store is
+  // in strict mode and would complain about changes made outside its mutations.
+  change: <T>(apply: () => T) => T;
+}
+
+// The site has moved its search form before (window.app.state on the Vue 2 site, then a Vuex
+// store on #trade with Vue 3), so it is looked for in several places, from the most likely:
+//   1. the store of the Vue 3 app on #trade (state.persistent);
+//   2. the store of a Vue 3 or Vue 2 app on any other element, in case the app moves;
+//   3. window.app.state (the older site).
+// Where it was found is remembered, and looked for again if it stops working.
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type FormState = {filters?: Record<string, FilterGroupState | undefined>; stats?: StatGroup[]};
+interface Store {
+  state?: any;
+  _withCommit?: (fn: () => void) => void;
+}
+
+const looksLikeForm = (state: any): state is FormState =>
+  Boolean(state) && typeof state === 'object' && (Array.isArray(state.stats) || (Boolean(state.filters) && typeof state.filters === 'object'));
+
+// The search form inside a store: its "persistent" part on the Vue 3 site, or the state itself.
+const formIn = (store: Store | undefined): FormState | null => {
+  if (!store?.state) return null;
+  if (looksLikeForm(store.state.persistent)) return store.state.persistent;
+  if (looksLikeForm(store.state)) return store.state;
+  return null;
+};
+
+const storeOf = (element: Element | null): Store | undefined => {
+  const node = element as any;
+  return node?.__vue_app__?.config?.globalProperties?.$store || node?.__vue__?.$store;
+};
+
+const makeForm = (state: FormState, store?: Store): SearchForm => ({
+  get filters() {
+    return state.filters || (state.filters = {});
+  },
+  get stats() {
+    return state.stats || (state.stats = []);
+  },
+  // A strict store complains about changes made outside its mutations, so they go through its
+  // own commit wrapper (which doesn't pass back what the change returns, so that is kept here).
+  change: (apply) => {
+    if (typeof store?._withCommit !== 'function') return apply();
+    let result!: ReturnType<typeof apply>;
+    store._withCommit(() => {
+      result = apply();
+    });
+    return result;
+  },
+});
+
+let lastFound: Element | null = null;
+
+const findForm = (): SearchForm | null => {
+  // 1. #trade (and wherever it was found last time).
+  for (const element of [lastFound, document.getElementById('trade')]) {
+    const store = storeOf(element);
+    const state = formIn(store);
+    if (state) return makeForm(state, store);
+  }
+  // 2. Any other element holding a Vue app with a store.
+  for (const element of document.querySelectorAll('body, body *')) {
+    const node = element as any;
+    if (!node.__vue_app__ && !node.__vue__) continue;
+    const store = storeOf(element);
+    const state = formIn(store);
+    if (state) {
+      lastFound = element;
+      return makeForm(state, store);
+    }
+  }
+  // 3. The older site.
+  const old = (window as any).app?.state;
+  if (looksLikeForm(old)) return makeForm(old);
+  return null;
+};
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+let warned = false;
+const searchForm = (): SearchForm | null => {
+  const form = findForm();
+  if (!form && !warned) {
+    warned = true;
+    console.warn('[Better Trading 2] Could not find the trade site\'s search form: the site may have changed. Quick filter presets and + / \u2212 on mods need an update.');
+  }
+  return form;
+};
+
+// 'no-form': the search form couldn't be found (the site has changed).
+type Answer = 'added' | 'exists' | 'failed' | 'no-form';
 
 const addStatFilter = (id: string, type: 'and' | 'not'): Answer => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const stats: StatGroup[] | undefined = (window as any).app?.state?.stats;
-  if (!Array.isArray(stats) || !id) return 'failed';
+  const form = searchForm();
+  if (!form || !id) return 'failed';
+  return form.change(() => addStatFilterTo(form.stats, id, type));
+};
 
+const addStatFilterTo = (stats: StatGroup[], id: string, type: 'and' | 'not'): Answer => {
   const filter: StatFilter = {id, value: {}, disabled: false};
   // Plus goes to its own "And" group, not the first group (the site's main "Stat Filters").
   const group = stats.find((candidate, index) => candidate.type === type && !candidate.disabled && (type !== 'and' || index > 0));
@@ -48,7 +148,8 @@ window.addEventListener('bt-stat-filter', (event) => {
 
   let answer: Answer = 'failed';
   try {
-    if (request.id && (request.type === 'and' || request.type === 'not')) answer = addStatFilter(request.id, request.type);
+    if (!searchForm()) answer = 'no-form';
+    else if (request.id && (request.type === 'and' || request.type === 'not')) answer = addStatFilter(request.id, request.type);
   } catch (_error) {
     answer = 'failed';
   }
@@ -73,10 +174,12 @@ interface FilterGroupState {
 }
 
 const setQuickFilter = (groupId: string, filterId: string, wanted: QuickFilterValue): boolean => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const filters: Record<string, FilterGroupState | undefined> | undefined = (window as any).app?.state?.filters;
-  if (!filters || typeof filters !== 'object' || !groupId || !filterId) return false;
+  const form = searchForm();
+  if (!form || !groupId || !filterId) return false;
+  return form.change(() => setQuickFilterIn(form.filters, groupId, filterId, wanted));
+};
 
+const setQuickFilterIn = (filters: Record<string, FilterGroupState | undefined>, groupId: string, filterId: string, wanted: QuickFilterValue): boolean => {
   const group = filters[groupId] || (filters[groupId] = {filters: {}});
   group.filters = group.filters || {};
   group.disabled = false; // the site skips a group whose box is unticked
@@ -89,10 +192,9 @@ const setQuickFilter = (groupId: string, filterId: string, wanted: QuickFilterVa
 };
 
 const clearQuickFilter = (groupId: string, filterId: string): boolean => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const filters: Record<string, FilterGroupState | undefined> | undefined = (window as any).app?.state?.filters;
-  if (!filters || typeof filters !== 'object') return false;
-  delete filters[groupId]?.filters?.[filterId];
+  const form = searchForm();
+  if (!form) return false;
+  form.change(() => delete form.filters[groupId]?.filters?.[filterId]);
   return true;
 };
 
@@ -105,9 +207,12 @@ interface QuickStat {
 // Plus: puts the stats in the main Stat Filters group (or updates their values there).
 // Minus: takes them out of every group.
 const applyQuickStats = (wanted: QuickStat[], mode: string): boolean => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const groups: StatGroup[] | undefined = (window as any).app?.state?.stats;
-  if (!Array.isArray(groups)) return false;
+  const form = searchForm();
+  if (!form) return false;
+  return form.change(() => applyQuickStatsTo(form.stats, wanted, mode));
+};
+
+const applyQuickStatsTo = (groups: StatGroup[], wanted: QuickStat[], mode: string): boolean => {
   const ids = new Set(wanted.map((stat) => stat.id));
 
   if (mode === 'remove') {
@@ -150,15 +255,17 @@ window.addEventListener('bt-quick-filter', (event) => {
   }
 
   let done = false;
+  const noForm = !searchForm();
   try {
-    if (Array.isArray(request.stats)) done = applyQuickStats(request.stats, String(request.mode || 'add'));
+    if (noForm) done = false;
+    else if (Array.isArray(request.stats)) done = applyQuickStats(request.stats, String(request.mode || 'add'));
     else if (request.clear) done = clearQuickFilter(String(request.group || ''), String(request.filter || ''));
     else done = setQuickFilter(String(request.group || ''), String(request.filter || ''), request.value || {});
   } catch (_error) {
     done = false;
   }
 
-  window.dispatchEvent(new CustomEvent('bt-quick-filter-result', {detail: JSON.stringify({key: request.key, done})}));
+  window.dispatchEvent(new CustomEvent('bt-quick-filter-result', {detail: JSON.stringify({key: request.key, done, reason: noForm ? 'no-form' : undefined})}));
 });
 
 // ---- The trade site's live search sound --------------------------------------------------

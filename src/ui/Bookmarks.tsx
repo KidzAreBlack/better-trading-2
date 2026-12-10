@@ -61,6 +61,15 @@ interface Drag {
 
 let currentDrag: Drag | null = null;
 
+// Where the dragged item will land, for the gold line: above the item under it when moved up,
+// below it when moved down (so dropping on the last item shows the line under it, at the end).
+const dropSide = (ids: (string | undefined)[], targetId: string | undefined): string => {
+  const from = currentDrag ? ids.indexOf(currentDrag.id) : -1;
+  const to = ids.indexOf(targetId);
+  if (from < 0 || to < 0 || from === to) return '';
+  return from < to ? 'is-drop-after' : 'is-drop-before';
+};
+
 const sortable = (drag: Drag, setDropTarget: (id: string | null) => void, onDrop: (dragged: Drag) => void) => ({
   onDragStart: (event: DragEvent) => {
     event.stopPropagation();
@@ -207,7 +216,7 @@ export function Bookmarks() {
             <div
               key={folder.id}
               data-sortable
-              class={`bt-bookmarks-folder-wrapper ${dropTarget === folder.id ? 'is-drop-target' : ''}`}
+              class={`bt-bookmarks-folder-wrapper ${dropTarget === folder.id ? dropSide(all.map((item) => item.folder.id), folder.id) : ''}`}
               {...sortable({kind: 'folder', id: folder.id as string}, setDropTarget, (dragged) => reorderFolders(dragged, folder))}
             >
               <Folder
@@ -381,7 +390,7 @@ function Folder(props: {
                 <li
                   key={trade.id}
                   data-sortable
-                  class={`bt-folder-trade ${dropTarget === trade.id ? 'is-drop-target' : ''}`}
+                  class={`bt-folder-trade ${dropTarget === trade.id ? dropSide(trades.map((item) => item.id), trade.id) : ''}`}
                   {...sortable({kind: 'trade', id: trade.id as string, folderId}, setDropTarget, (dragged) => reorderTrades(dragged, trade))}
                 >
                   <a href={url(trade)} class="bt-folder-trade-link" draggable={false}>
