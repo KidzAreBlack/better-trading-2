@@ -3,7 +3,7 @@ import {useState} from 'preact/hooks';
 import {addCustomSound, getCustomSounds, getSoundChoice, getVolume, listSounds, playAlertSound, removeCustomSound, renameCustomSound, setSoundChoice, setVolume} from '../features/live-alert';
 import {local} from '../lib/ext';
 import {getHighlightColor, setHighlightColor} from '../lib/highlight-color';
-import {clearHistory, fetchHistory} from '../lib/history';
+import {clearHistory, fetchVersionHistory} from '../lib/history';
 import {isEnabled, setEnabled, SETTINGS, SETTINGS_SECTIONS} from '../lib/settings';
 import {tradeUrl} from '../lib/trade-location';
 import {sleep, timeAgo} from '../lib/util';
@@ -17,7 +17,8 @@ declare const __VERSION__: string;
 const GITHUB_URL = 'https://github.com/KidzAreBlack/better-trading-2';
 
 export function History() {
-  const entries = useLoaded(['history-change', 'location-change'], fetchHistory, null);
+  // Only this game's searches (PoE 1 or PoE 2), like bookmark folders.
+  const entries = useLoaded(['history-change', 'location-change'], fetchVersionHistory, null);
   // History links open in the trade mode you are using now.
   const slugFor = useTradeModeSlugs((entries || []).map((entry) => ({key: entry.id, slug: entry.slug, version: entry.version})));
 

@@ -15,16 +15,33 @@ export interface HistoryEntry {
 }
 
 const HISTORY_KEY = 'trade-history';
-const MAXIMUM_LENGTH = 50;
+const MAXIMUM_LENGTH = 50; // per game: PoE 1 and PoE 2 each keep their 50 latest searches
 const SEARCH_WAIT_MS = 10000;
 const CHECK_INTERVAL_MS = 100;
 
-export const fetchHistory = async (): Promise<HistoryEntry[]> =>
+// Every search, from both games (one list, newest first).
+const fetchHistory = async (): Promise<HistoryEntry[]> =>
   ((await storage.get<HistoryEntry[]>(HISTORY_KEY)) || []).map((entry) => ({...entry, version: entry.version || '1'}));
 
+// The searches for the game whose trade site is open (PoE 1 or PoE 2), like bookmark folders.
+export const fetchVersionHistory = async (): Promise<HistoryEntry[]> => {
+  const {version} = currentLocation();
+  return (await fetchHistory()).filter((entry) => entry.version === version);
+};
+
+// Clears the history of the game whose trade site is open; the other game's is kept.
 export const clearHistory = async (): Promise<void> => {
-  await storage.remove(HISTORY_KEY);
+  const {version} = currentLocation();
+  const kept = (await fetchHistory()).filter((entry) => entry.version !== version);
+  if (kept.length) await storage.set(HISTORY_KEY, kept);
+  else await storage.remove(HISTORY_KEY);
   emit('history-change');
+};
+
+// Keeps the latest MAXIMUM_LENGTH searches of each game.
+const trimPerGame = (entries: HistoryEntry[]): HistoryEntry[] => {
+  const counts: Record<string, number> = {};
+  return entries.filter((entry) => (counts[entry.version] = (counts[entry.version] || 0) + 1) <= MAXIMUM_LENGTH);
 };
 
 const logLocation = async (location: TradeLocation): Promise<void> => {
@@ -32,7 +49,9 @@ const logLocation = async (location: TradeLocation): Promise<void> => {
   if (!type || !league || !slug) return;
 
   const entries = await fetchHistory();
-  if (entries[0] && sameLocation(location, entries[0])) return;
+  // The same search twice in a row (in this game) is recorded once.
+  const latest = entries.find((entry) => entry.version === version);
+  if (latest && sameLocation(location, latest)) return;
 
   entries.unshift({
     id: uniqueId(),
@@ -43,9 +62,8 @@ const logLocation = async (location: TradeLocation): Promise<void> => {
     league,
     slug,
   });
-  entries.splice(MAXIMUM_LENGTH);
 
-  await storage.set(HISTORY_KEY, entries);
+  await storage.set(HISTORY_KEY, trimPerGame(entries));
   emit('history-change');
 };
 

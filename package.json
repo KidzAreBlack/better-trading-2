@@ -1,6 +1,6 @@
 {
   "name": "better-trading-2",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "private": true,
   "repository": {"type": "git", "url": "https://github.com/KidzAreBlack/better-trading-2.git"},
   "engines": {"node": ">=18"},
