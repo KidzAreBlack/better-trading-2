@@ -14,9 +14,31 @@
   --bt-red: #5a0a09;
   --bt-red-alt: #6d2725;
   --bt-green: #4b7e42;
-  --bt-font: 'FontinSmallcaps', serif;
+  /* The Path of Exile font comes from the trade site; Georgia is the closest common fallback if the
+     site ever stops loading it. */
+  --bt-font: 'FontinSmallcaps', Georgia, serif;
   --bt-plain-font: Verdana, Arial, Helvetica, sans-serif;
 }
+
+/* ---- Base for the extension's own panel -------------------------------------------
+   The trade site used to load Bootstrap 3, and the panel relied on its base styles (14px text,
+   links without underline, form fields using the surrounding font...). The site no longer loads
+   it, so the panel sets the same base itself. :where() keeps these weaker than every rule below,
+   so the panel's own styles still win. */
+
+#better-trading-root, .bt-tier-popup { font-size: 14px; line-height: 1.42857143; }
+:where(#better-trading-root, .bt-tier-popup) :where(input, button, select, textarea) { font-family: inherit; font-size: inherit; line-height: inherit; }
+:where(#better-trading-root, .bt-tier-popup) :where(h1, h2, h3) { margin-top: 20px; margin-bottom: 10px; font-weight: 500; line-height: 1.1; }
+:where(#better-trading-root, .bt-tier-popup) h1 { font-size: 36px; }
+:where(#better-trading-root, .bt-tier-popup) h2 { font-size: 30px; }
+:where(#better-trading-root, .bt-tier-popup) h3 { font-size: 24px; }
+:where(#better-trading-root, .bt-tier-popup) p { margin: 0 0 10px; }
+:where(#better-trading-root, .bt-tier-popup) :where(ul, ol) { margin-top: 0; margin-bottom: 10px; }
+:where(#better-trading-root, .bt-tier-popup) label { display: inline-block; max-width: 100%; margin-bottom: 5px; font-weight: 700; }
+/* Links: no underline (the site's own stylesheet underlines every link), except on hover where
+   the panel doesn't say otherwise. */
+#better-trading-root a:not(:hover):not(:focus), .bt-tier-popup a:not(:hover):not(:focus) { text-decoration: none; }
+:where(#better-trading-root, .bt-tier-popup) a:where(:hover, :focus) { text-decoration: underline; }
 
 /* ---- Page layout: the trade site sits beside the sidebar ---------------------- */
 
@@ -153,6 +175,9 @@ body.bt-is-collapsed.bt-is-peeking .bt-header-expand-button.is-visible { opacity
   text-decoration: none;
   font-family: var(--bt-font);
   font-size: 13px;
+  /* Normal weight even when the button is a <label> (Restore from file): Fontin has no bold, so
+     a bold label would be drawn smeared. */
+  font-weight: normal;
   line-height: 1;
   color: var(--bt-white);
   transition: background-color 0.2s ease;
@@ -426,6 +451,7 @@ body.bt-is-collapsed.bt-is-peeking .bt-header-expand-button.is-visible { opacity
 .bt-equivalent-pricings { display: flex !important; align-items: center; justify-content: center; }
 .bt-equivalent-pricings > span { display: inline-flex; align-items: center; }
 .bt-equivalent-pricings-equals { margin: 0 5px; }
+.bt-currency-word { margin-left: 3px; }
 .results:not(.compact) .bt-equivalent-pricings { background-color: rgba(255, 255, 255, 0.1); }
 .results:not(.compact) .bt-equivalent-pricings.bt-equivalent-pricings-equivalent,
 .results:not(.compact) .bt-equivalent-pricings.bt-equivalent-pricings-chaos-fraction { padding: 2px 8px !important; }

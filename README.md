@@ -44,7 +44,8 @@ single codebase. It keeps the original's look and adds a few search tools on top
   A line above the live results shows which sound that search uses; click it to play the sound or pick another
   one for that search (saved on its bookmark when it is one, the same as the bookmark's Edit window). Optionally, a desktop notification while the trade tab is in the background
   (click it to go back to the tab).
-- **History** of the searches you run, shown as plain text, and **pinned items** for comparing results.
+- **History** of the searches you run, shown as plain text (only the game you're on, PoE 1 or PoE 2; the latest 50
+  of each), and **pinned items** for comparing results.
 - **Tabs**: choose which tabs the panel shows in Settings. Bookmarks, Bulk, History and Settings show by default;
   Pinned items is off until you turn it on.
 - **Price summary** above the results: lowest, median and highest price of the loaded listings (filtered-out ones

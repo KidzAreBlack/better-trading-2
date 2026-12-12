@@ -11,6 +11,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0.7',
+    title: 'Update 2.0.7',
+    changes: [
+      'History shows only the searches of the game you are on (PoE 1 or PoE 2), like bookmark folders; each game keeps its own 50, and Clear history clears only that game\u2019s',
+      'Sturdier against trade site changes: the panel sets its own base styles, currency icons fall back to their names, and the font falls back to Georgia',
+    ],
+    fixes: [
+      'The panel looks right again after the trade site\u2019s update: no underlined names, normal text size',
+      '"Restore from file" text is sharp again (it was drawn in a smeared fake bold)',
+    ],
+  },
+  {
     version: '2.0.6',
     title: 'Update 2.0.6',
     features: [

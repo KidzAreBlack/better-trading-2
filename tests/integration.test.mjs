@@ -1077,6 +1077,10 @@ test('About has no settings; every result option in Settings turns on and off at
   await toggle('Equivalent prices (from poe.ninja)');
   assert.equal(count('.bt-equivalent-pricings'), 2);
   assert.match(document.querySelector('.bt-equivalent-pricings').textContent, /0\.7×/, '100 Chaos = 0.7 Divine');
+  // If the site's image address stops working, the currency's name shows instead of a broken image.
+  document.querySelectorAll('.bt-equivalent-pricings img[alt="divine"]').forEach((icon) => icon.dispatchEvent(new window.Event('error')));
+  assert.equal(document.querySelector('.bt-equivalent-pricings img[alt="divine"]'), null);
+  assert.match(document.querySelector('.bt-equivalent-pricings').textContent, /0\.7×\s*divine/);
   await toggle('Equivalent prices (from poe.ninja)');
   assert.equal(count('.bt-equivalent-pricings'), 0);
   await toggle('Equivalent prices (from poe.ninja)');
@@ -2396,4 +2400,41 @@ test('Price on bookmarks: an Add build search still matches after the site trims
   });
   await sleep(2000);
   assert.ok(store['bookmark-stats']?.value.t1, 'the visit is saved on the bookmark');
+});
+
+test('The panel sets its own base styles (the trade site no longer loads Bootstrap)', () => {
+  const css = readFileSync(new URL('../dist/chrome/content.css', import.meta.url), 'utf8');
+  // 14px text and no underlined links in the panel and the tier popup, whatever the site loads.
+  assert.match(css, /#better-trading-root,\.bt-tier-popup\{font-size:14px;line-height:1\.42857143\}/);
+  assert.match(css, /#better-trading-root a:not\(:hover\):not\(:focus\),\.bt-tier-popup a:not\(:hover\):not\(:focus\)\{text-decoration:none\}/);
+  // Buttons stay normal weight, even a <label> button like "Restore from file" (Fontin has no bold).
+  assert.match(css, /\.bt-button\{[^}]*font-weight:400/);
+});
+
+test('History shows only the searches of the game whose trade site is open (like bookmark folders)', async () => {
+  const entry = (id, title, version, league) => ({id, title, createdAt: new Date().toISOString(), version, type: 'search', league, slug: id});
+  const stored = {'trade-history': {value: [
+    entry('a', 'PoE 2 bow', '2', 'poe2/Standard'),
+    entry('b', 'PoE 1 ring', '1', 'Standard'),
+    entry('c', 'PoE 2 wand', '2', 'poe2/Standard'),
+    entry('d', 'PoE 1 belt', '1', 'Standard'),
+  ], expiresAt: null}};
+  const titles = (document) => [...document.querySelectorAll('.bt-history-entry-title')].map((title) => title.textContent);
+
+  const poe1 = await load({path: '/trade/search/Standard', stored});
+  click(tab(poe1.document, 'History'));
+  await sleep(100);
+  assert.deepEqual(titles(poe1.document), ['PoE 1 ring', 'PoE 1 belt']);
+
+  const poe2 = await load({path: '/trade2/search/poe2/Standard', stored});
+  click(tab(poe2.document, 'History'));
+  await sleep(100);
+  assert.deepEqual(titles(poe2.document), ['PoE 2 bow', 'PoE 2 wand']);
+  assert.ok(poe2.document.querySelector('.bt-history-entry-link').href.includes('/trade2/'));
+
+  // Clear history clears this game's searches only.
+  click(button(poe2.document, 'Clear history'));
+  await sleep(100);
+  assert.deepEqual(poe2.store['trade-history'].value.map((item) => item.title), ['PoE 1 ring', 'PoE 1 belt']);
+  assert.ok(poe2.document.body.textContent.includes('The search history is currently empty.'));
 });

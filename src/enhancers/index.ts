@@ -20,10 +20,13 @@ const span = (className: string) => {
   return element;
 };
 
+// A currency icon from the trade site's image server. If that address ever stops working, the
+// word ("chaos", "divine") is shown instead of a broken image.
 const image = (src: string, alt: string) => {
   const element = document.createElement('img');
-  element.src = src;
   element.alt = alt;
+  element.addEventListener('error', () => element.replaceWith(Object.assign(document.createElement('span'), {className: 'bt-currency-word', textContent: alt})), {once: true});
+  element.src = src;
 
   return element;
 };
