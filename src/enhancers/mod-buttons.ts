@@ -78,10 +78,32 @@ export const addModButtons = (row: Element): void => {
   });
 };
 
+// The buttons sit beside the mod text, which often lands between two screen pixels, so the
+// circles and their + / − were drawn a little off on some rows. When they are shown, nudge
+// them onto whole pixels.
+let lastMod: Element | null = null;
+const snapToPixels = (event: Event) => {
+  const target = event.target as Element | null;
+  const mod = target && target.closest ? target.closest('.item-mod') : null;
+  // mouseover fires for every child the pointer crosses; measure once per mod.
+  if (mod === lastMod) return;
+  lastMod = mod;
+  if (!mod || !isEnabled('mod-buttons')) return;
+  mod.querySelectorAll<HTMLElement>('.bt-mod-buttons-inner').forEach((buttons) => {
+    buttons.style.removeProperty('transform');
+    const {left, top} = buttons.getBoundingClientRect();
+    const ratio = window.devicePixelRatio || 1;
+    const dx = Math.round(left * ratio) / ratio - left;
+    const dy = Math.round(top * ratio) / ratio - top;
+    if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) buttons.style.setProperty('transform', `translate(${dx}px, ${dy}px)`);
+  });
+};
+
 // Turning the setting off hides the buttons at once (they stay in the page, unused).
 // The buttons are only built while the setting is on: turning it on adds them to the
 // results already on the page, turning it off removes them.
 export const setupModButtons = (): void => {
+  document.addEventListener('mouseover', snapToPixels, true);
   let wasOn = isEnabled('mod-buttons');
   on('settings-change', () => {
     const isOn = isEnabled('mod-buttons');

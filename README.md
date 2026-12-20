@@ -1,7 +1,7 @@
 # Better Trading 2
 
 **An unofficial community rewrite of [Better Trading](https://github.com/exile-center/better-trading)**
-for the Path of Exile trade site (`pathofexile.com/trade` and `/trade2`).
+for the Path of Exile trade site (`pathofexile.com/trade`, `/trade2` and `pathofexile2.com/trade`).
 
 It works in Firefox and in Chrome-family browsers (Chrome, Edge, Brave, Opera, Vivaldi, Thorium…) from a
 single codebase. It keeps the original's look and adds a few search tools on top.
@@ -106,7 +106,7 @@ Store links will be added here once the listings are approved:
 - *Permanently*: regular Firefox only installs add-ons signed by Mozilla, so install from Firefox Add-ons.
   To sign your own copy, upload the Firefox zip to addons.mozilla.org as an unlisted add-on.
 
-On first install, both browsers ask for access to `pathofexile.com` (where the sidebar runs),
+On first install, both browsers ask for access to `pathofexile.com` and `pathofexile2.com` (where the sidebar runs),
 `poe.ninja` (prices) and `pobb.in` (Add build links). In Firefox you can revoke these in `about:addons`; prices then stop showing.
 
 ### Moving bookmarks from the original Better Trading

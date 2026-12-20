@@ -49,27 +49,44 @@ body.bt-body { overflow-y: scroll; }
 body.bt-body { caret-color: transparent; }
 body.bt-body input, body.bt-body textarea, body.bt-body select, body.bt-body [contenteditable]:not([contenteditable='false']) { caret-color: auto; }
 
-body.bt-body > .bt-page {
+/* The second selector is "before the panel appears": early.js marks <html> as soon as the page
+   starts loading, so the trade page is laid out beside the panel's space from its first frame
+   instead of jumping narrower when the panel is added. */
+body.bt-body > .bt-page,
+html.bt-starting:not(.bt-start-collapsed) body:not(.bt-body) > :has(#trade, .trade__main) {
   box-sizing: border-box;
   width: calc(100% - var(--bt-width));
   margin-right: 0;
   margin-left: 0;
-  transition: width 0.2s ease;
 }
-
+/* Only once the panel is there: before that, the page must not slide when it is first drawn. */
+body.bt-body > .bt-page { transition: width 0.2s ease; }
 body.bt-body.bt-is-collapsed > .bt-page { width: 100%; }
+
+/* ...with the panel's backdrop already there, and the scrollbar the panel would add. */
+html.bt-starting body:not(.bt-body):has(#trade, .trade__main) { overflow-y: scroll; }
+html.bt-starting:not(.bt-start-collapsed) body:not(.bt-body):has(#trade, .trade__main)::after {
+  content: '';
+  position: fixed;
+  z-index: 1000;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--bt-width);
+  background-color: rgba(10, 10, 10, 0.8);
+}
 
 .bt-body .top-btn { right: calc(var(--bt-width) + 20px); transition: right 0.2s ease; }
 .bt-body.bt-is-collapsed .top-btn { right: 20px; }
 
 @media (min-width: 1200px) and (max-width: 1599px) {
   .bt-body:not(.bt-is-collapsed) .col-lg-6,
-  .bt-body:not(.bt-is-collapsed) #trade .search-bar .search-advanced-pane { width: 100%; }
+  .bt-body:not(.bt-is-collapsed) :is(#trade, .trade__main) .search-bar .search-advanced-pane { width: 100%; }
 }
 
 @media (min-width: 1600px) {
   .bt-body:not(.bt-is-collapsed) .col-lg-6,
-  .bt-body:not(.bt-is-collapsed) #trade .search-bar .search-advanced-pane { width: 50%; }
+  .bt-body:not(.bt-is-collapsed) :is(#trade, .trade__main) .search-bar .search-advanced-pane { width: 50%; }
 }
 
 /* ---- Sidebar (styles ported from the original Better Trading) ------------------- */
@@ -561,12 +578,16 @@ div.row[bt-regroup-state='visible'] { background: rgba(16, 16, 16, 0.8) !importa
 
 /* Plus / Minus on result mods: shown on hover, just left of the mod text, without moving it. */
 .bt-mod-buttons { display: inline-block; position: relative; width: 0; height: 1em; vertical-align: middle; }
-.bt-mod-buttons-inner { display: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); gap: 3px; z-index: 2; }
+.bt-mod-buttons-inner { display: none; position: absolute; right: 5px; top: 50%; margin-top: -7px; height: 14px; gap: 3px; z-index: 2; }
 .item-mod:hover .bt-mod-buttons-inner { display: flex; }
+/* The + and − are drawn as bars, not text: a text glyph sits wherever the font puts it, which
+   was a pixel off on some rows. The 12px inside the border is split evenly around the bars. */
 .bt-mod-button {
-  width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.5);
-  color: #fff; font: bold 11px/12px Arial, sans-serif; text-align: center; cursor: pointer;
+  position: relative; box-sizing: border-box; width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.5);
+  font-size: 0; line-height: 0; color: transparent; cursor: pointer;
 }
+.bt-mod-button::before, .bt-mod-button-and::after { content: ''; position: absolute; top: 5px; left: 2px; width: 8px; height: 2px; background: #fff; }
+.bt-mod-button-and::after { top: 2px; left: 5px; width: 2px; height: 8px; }
 .bt-mod-button-and { background: #2f7a32; }
 .bt-mod-button-not { background: #8a2020; }
 .bt-mod-button:hover { border-color: #fff; filter: brightness(1.25); }
@@ -581,7 +602,12 @@ div.row[bt-regroup-state='visible'] { background: rgba(16, 16, 16, 0.8) !importa
 .bt-bulk-seller.is-folded .bt-bulk-seller-arrow { transform: rotate(-90deg); }
 .bt-bulk-seller-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--bt-font); font-size: 15px; color: #c8b07a; }
 .bt-bulk-seller-count { flex: 0 0 auto; font-size: 13px; color: var(--bt-white); }
-.bt-bulk-sort { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
+.bt-bulk-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.bt-bulk-sort { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 8px; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
+.bt-bulk-fold-all { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 2px; background: rgba(0, 0, 0, 0.45); font-family: var(--bt-font); font-size: 13px; color: #c8b07a; white-space: nowrap; cursor: pointer; }
+.bt-bulk-fold-all-arrow { font-size: 12px; color: var(--bt-gold-alt); transition: transform 0.2s ease; }
+.bt-bulk-fold-all.is-folded .bt-bulk-fold-all-arrow { transform: rotate(-90deg); }
+.bt-bulk-fold-all:hover, .bt-bulk-fold-all:focus { border-color: var(--bt-gold-alt); background: rgba(138, 86, 9, 0.15); color: var(--bt-white); }
 .bt-bulk-sort-select { flex: 1 1 auto; width: auto; }
 .bt-bulk-seller-total { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 10px 8px 28px; font-family: var(--bt-font); font-size: 13px; font-weight: bold; color: var(--bt-beige); }
 .bt-bulk-seller-total-part { display: inline-flex; align-items: center; gap: 4px; }
@@ -605,8 +631,8 @@ div.row[bt-regroup-state='visible'] { background: rgba(16, 16, 16, 0.8) !importa
 
 /* Search form pinned to the top while scrolling. With the filters open it can be taller
    than the window, so it then gets its own scroll (up to 70% of the window). */
-body.bt-sticky-search #trade > .top { position: sticky; top: 0; z-index: 50; width: 100%; box-sizing: border-box; background: #080808; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6); }
-body.bt-sticky-search #trade > .top:not(:has(.search-advanced-hidden)) { max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; }
+body.bt-sticky-search :is(#trade, .trade__main) > .top { position: sticky; top: 0; z-index: 50; width: 100%; box-sizing: border-box; background: #080808; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6); }
+body.bt-sticky-search :is(#trade, .trade__main) > .top:not(:has(.search-advanced-hidden)) { max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; }
 
 /* Quick filter presets (a bar above the site's Stat Filters) */
 #bt-quick-filters { margin: 0 0 10px; }

@@ -12,6 +12,7 @@ import {currentLocation} from '../lib/trade-location';
 import {sleep, slugify} from '../lib/util';
 import {AlertMessage, flash} from './common';
 import {FaIcon} from './icons';
+import {tradeRoot} from '../lib/trade-root';
 
 interface Listing {
   id: string;
@@ -137,7 +138,7 @@ const useSellers = () => {
     };
 
     const observer = new MutationObserver(update);
-    observer.observe(document.querySelector('#trade') || document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['disabled']});
+    observer.observe(tradeRoot() || document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['disabled']});
     return () => {
       observer.disconnect();
       window.clearTimeout(timer);
@@ -219,6 +220,8 @@ export function Bulk() {
     else next.add(account);
     setFolded(next);
   };
+  const allFolded = repeatSellers.length > 0 && repeatSellers.every(({seller}) => folded.has(seller.account));
+  const toggleAll = () => setFolded(allFolded ? new Set() : new Set(repeatSellers.map(({seller}) => seller.account)));
 
   return (
     <div class="bt-bulk">
@@ -227,16 +230,22 @@ export function Bulk() {
       </div>
 
       {repeatSellers.length > 1 && (
-        <label class="bt-bulk-sort">
-          Sort by
-          <select class="bt-form-input bt-bulk-sort-select" value={sort} onChange={(event) => setSort((event.target as HTMLSelectElement).value as SortOrder)}>
-            {(Object.keys(SORT_LABELS) as SortOrder[]).map((order) => (
-              <option key={order} value={order}>
-                {SORT_LABELS[order]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div class="bt-bulk-tools">
+          <label class="bt-bulk-sort">
+            Sort by
+            <select class="bt-form-input bt-bulk-sort-select" value={sort} onChange={(event) => setSort((event.target as HTMLSelectElement).value as SortOrder)}>
+              {(Object.keys(SORT_LABELS) as SortOrder[]).map((order) => (
+                <option key={order} value={order}>
+                  {SORT_LABELS[order]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" class={`bt-bulk-fold-all ${allFolded ? 'is-folded' : ''}`} onClick={toggleAll} title={allFolded ? 'Open every seller' : 'Fold every seller to its heading'}>
+            <FaIcon icon="chevron-down" class="bt-bulk-fold-all-arrow" />
+            {allFolded ? 'Expand all' : 'Collapse all'}
+          </button>
+        </div>
       )}
 
       {repeatSellers.length === 0 && <AlertMessage type="warning" message="No seller has more than one listing in the loaded results." />}

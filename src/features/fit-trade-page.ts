@@ -1,6 +1,7 @@
 import {onPageChange} from '../lib/page-watch';
+import {tradeRoot} from '../lib/trade-root';
 
-// Keeps the pathofexile.com trade page beside the Better Trading side panel
+// Keeps the trade page beside the Better Trading side panel
 // instead of letting it slide underneath.
 //
 // The trade site has a minimum layout width. When the window is too narrow to
@@ -16,7 +17,7 @@ let isFitting = false;
 
 // The top-level child of <body> that contains the trade site.
 const findPage = (): HTMLElement | null => {
-  let element = document.getElementById('trade');
+  let element = tradeRoot();
   while (element && element.parentElement && element.parentElement !== document.body) element = element.parentElement;
   return element;
 };

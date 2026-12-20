@@ -1,3 +1,5 @@
+import {tradeRoot} from './trade-root';
+
 // One shared watcher for changes to the trade page (search form and results).
 // Features register a callback; all of them run together once per frame, no
 // matter how many changes the site made, instead of each feature keeping its
@@ -29,7 +31,7 @@ export const onPageChange = (listener: Listener): void => {
   listeners.push(listener);
   if (observer) return;
 
-  const trade = document.getElementById('trade');
+  const trade = tradeRoot();
   if (!trade) return;
 
   // The top-level wrapper of the trade page, so results added next to the search form are seen too.

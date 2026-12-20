@@ -1,4 +1,4 @@
-// Better Trading 2 - runs on the Path of Exile trade site (pathofexile.com/trade and /trade2).
+// Better Trading 2 - runs on the Path of Exile trade site (pathofexile.com/trade and /trade2, pathofexile2.com/trade).
 
 import {render} from 'preact';
 import {setupEnhancers} from './enhancers';
@@ -22,12 +22,14 @@ import {setupPageTitle} from './lib/page-title';
 import {setupTradeModeTracking} from './lib/search-link';
 import {watchLocation} from './lib/trade-location';
 import {App} from './ui/App';
+import {tradeRoot} from './lib/trade-root';
 
 const start = () => {
   // Only on the real trade app, and never twice on the same page.
-  if (!document.getElementById('trade') || document.getElementById('better-trading-root')) return;
+  if (!tradeRoot() || document.getElementById('better-trading-root')) return;
 
   document.body.classList.add('bt-body');
+  document.documentElement.classList.remove('bt-starting', 'bt-start-collapsed'); // set by early.js
   if (local.get('side-panel-collapsed') === 'true') document.body.classList.add('bt-is-collapsed');
 
   const root = document.createElement('div');
@@ -57,4 +59,17 @@ const start = () => {
   setupTradeModeTracking();
 };
 
-start();
+// pathofexile2.com draws its trade page a moment after the page loads, so wait for it.
+const WAIT_FOR_PAGE_MS = 60000;
+
+if (tradeRoot()) {
+  start();
+} else {
+  const observer = new MutationObserver(() => {
+    if (!tradeRoot()) return;
+    observer.disconnect();
+    start();
+  });
+  observer.observe(document.documentElement, {childList: true, subtree: true});
+  window.setTimeout(() => observer.disconnect(), WAIT_FOR_PAGE_MS);
+}

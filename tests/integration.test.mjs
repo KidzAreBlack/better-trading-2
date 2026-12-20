@@ -25,9 +25,9 @@ const PAGE = `<!doctype html><html><head><title>Trade - Path of Exile</title></h
   <div class="results"><div class="resultset">${row}${secondRow}<div class="row controls"><button class="btn load-more-btn"><span>Load More</span></button></div></div></div>
 </div></div></body></html>`;
 
-const load = async ({path = '/trade/search/Standard/abc123', settings = [], rarityValue = '', script = '', local = {}, onFetch = null, onMessage = null, nodeStreams = false, stored = {}} = {}) => {
+const load = async ({path = '/trade/search/Standard/abc123', settings = [], rarityValue = '', script = '', local = {}, onFetch = null, onMessage = null, nodeStreams = false, stored = {}, origin = 'https://www.pathofexile.com', page = PAGE, beforeContent = null} = {}) => {
   const store = JSON.parse(JSON.stringify(stored));
-  const dom = new JSDOM(PAGE.replace('</body>', `${script}</body>`), {url: `https://www.pathofexile.com${path}`, runScripts: 'outside-only', pretendToBeVisual: true});
+  const dom = new JSDOM(page.replace('</body>', `${script}</body>`), {url: `${origin}${path}`, runScripts: 'outside-only', pretendToBeVisual: true});
   const {window} = dom;
   window.chrome = {
     runtime: {getURL: (p) => `chrome-extension://test/${p}`, sendMessage: async (message) => (onMessage ? onMessage(message) : null)},
@@ -60,6 +60,7 @@ const load = async ({path = '/trade/search/Standard/abc123', settings = [], rari
     option.addEventListener('click', () => (rarity.value = option.textContent.trim()));
   });
   if (rarityValue) rarity.value = rarityValue;
+  if (beforeContent) beforeContent(window);
   window.eval(readFileSync(new URL('../dist/chrome/content.js', import.meta.url), 'utf8'));
   await sleep(150);
 
@@ -138,32 +139,58 @@ test('settings are off by default and turn features on', async () => {
   assert.ok(box('Advanced filtering'));
   assert.equal(isChecked('Advanced filtering'), false);
 
-  type(search, '');
-  type(search, 'bel');
-  assert.equal(search.value, '~bel');
-  // The "~" is only added when typing starts in an empty box: delete it and it stays gone.
-  type(search, 'bel');
-  assert.equal(search.value, 'bel');
-  type(search, 'belt');
-  assert.equal(search.value, 'belt');
-  type(search, '');
-  type(search, 'b');
+  // A keystroke: "beforeinput" sees the old text, then the text and cursor change.
+  const {InputEvent} = search.ownerDocument.defaultView;
+  const edit = (value, inputType, caret = value.length, caretEnd = caret) => {
+    search.dispatchEvent(new InputEvent('beforeinput', {bubbles: true, inputType}));
+    search.value = value;
+    search.setSelectionRange(caret, caretEnd);
+    search.dispatchEvent(new InputEvent('input', {bubbles: true, inputType}));
+  };
+  edit('', 'deleteContentBackward');
+  edit('b', 'insertText');
+  assert.equal(search.value, '~b');
+  edit('~be', 'insertText');
+  assert.equal(search.value, '~be');
+
+  // Editing text that is already there (a stat's text, "Lightning" changed to "Fire") adds the
+  // "~" too, and the cursor stays right after what was typed.
+  const stat = 'Added Small Passive Skills also grant: +#% to Lightning Resistance';
+  search.value = stat;
+  const at = stat.indexOf('Lightning');
+  edit(stat.replace('Lightning', 'F'), 'insertText', at + 1);
+  assert.equal(search.value, '~Added Small Passive Skills also grant: +#% to F Resistance');
+  assert.equal(search.selectionStart, at + 2);
+  assert.equal(search.selectionEnd, at + 2);
+  // The next keystrokes land in the right place.
+  const typed = search.value.slice(0, search.selectionStart) + 'i' + search.value.slice(search.selectionStart);
+  edit(typed, 'insertText', at + 3);
+  assert.equal(search.value, '~Added Small Passive Skills also grant: +#% to Fi Resistance');
+  assert.equal(search.selectionStart, at + 3);
+
+  // Delete the "~" and it stays gone while you keep typing...
+  edit(search.value.slice(1), 'deleteContentBackward', 0);
+  assert.equal(search.value, 'Added Small Passive Skills also grant: +#% to Fi Resistance');
+  edit('Added Small Passive Skills also grant: +#% to Fir Resistance', 'insertText', at + 3);
+  assert.equal(search.value, 'Added Small Passive Skills also grant: +#% to Fir Resistance');
+  // ...until the box is emptied or left.
+  edit('', 'deleteContentBackward');
+  edit('b', 'insertText');
   assert.equal(search.value, '~b', 'added again after emptying the box');
-  // Typing over all of the text (selected) also starts again with "~".
-  const Event = search.ownerDocument.defaultView.Event;
-  search.value = 'old text';
-  search.setSelectionRange(0, search.value.length);
-  search.dispatchEvent(new Event('beforeinput', {bubbles: true}));
-  search.value = 'r';
-  search.dispatchEvent(new Event('input', {bubbles: true}));
-  assert.equal(search.value, '~r', 'typing over selected text adds it');
-  // Part of the text selected: not added.
-  search.value = 'old text';
-  search.setSelectionRange(0, 3);
-  search.dispatchEvent(new Event('beforeinput', {bubbles: true}));
-  search.value = 'r text';
-  search.dispatchEvent(new Event('input', {bubbles: true}));
-  assert.equal(search.value, 'r text');
+  edit('', 'deleteContentBackward');
+  edit('x', 'insertText');
+  edit('', 'deleteContentBackward'); // emptied; now delete after re-adding, then leave and come back
+  edit('q', 'insertText');
+  edit('q', 'deleteContentBackward', 0);
+  edit('qr', 'insertText');
+  assert.equal(search.value, 'qr');
+  search.dispatchEvent(new search.ownerDocument.defaultView.FocusEvent('focusin', {bubbles: true}));
+  edit('qrs', 'insertText');
+  assert.equal(search.value, '~qrs', 'added again after leaving the box');
+  // Typing over selected text that held the "~" puts it back.
+  search.value = '~old text';
+  edit('r', 'insertText');
+  assert.equal(search.value, '~r');
   type(search, 'bel');
   assert.equal(document.querySelectorAll('.bt-tier-button').length, 1, 'only the explicit stat gets a tier button');
 
@@ -650,6 +677,16 @@ test('every group in the stat filter list can be collapsed, and the choice is re
 
   click(explicitHeading);
   assert.doesNotMatch(style(), /mutate-type-explicit/);
+
+  // Pressing a heading must not reach the site (it closes the list on the press), so the list
+  // stays open while the group folds. Pressing a stat still reaches the site.
+  let sitePresses = 0;
+  document.querySelector('.filter-select-mutate').addEventListener('mousedown', () => sitePresses++);
+  const press = (element) => element.dispatchEvent(new window.MouseEvent('mousedown', {bubbles: true, cancelable: true}));
+  assert.equal(press(explicitHeading), false, 'the press is cancelled, so the box keeps focus');
+  assert.equal(sitePresses, 0);
+  press(explicitHeading.closest('ul').querySelector('.mutate-type-explicit').closest('.multiselect__option'));
+  assert.equal(sitePresses, 1);
 });
 
 test('the hover setting is labelled "Show panel when hovering the icon"', async () => {
@@ -1227,6 +1264,7 @@ test('Bulk counts listings per seller; tabs can be turned off; Pinned is off by 
   click(card.querySelector('.bt-bulk-seller-header'));
   await sleep(50);
   assert.equal(listings().length, 2);
+
 
   // A new listing from SellerB is counted without leaving the tab.
   const extra = rows[3].cloneNode(true);
@@ -2438,3 +2476,90 @@ test('History shows only the searches of the game whose trade site is open (like
   assert.deepEqual(poe2.store['trade-history'].value.map((item) => item.title), ['PoE 1 ring', 'PoE 1 belt']);
   assert.ok(poe2.document.body.textContent.includes('The search history is currently empty.'));
 });
+
+test('works on pathofexile2.com/trade as the PoE 2 site, with its own links', async () => {
+  const entry = (id, title, version, league) => ({id, title, createdAt: new Date().toISOString(), version, type: 'search', league, slug: id});
+  const stored = {'trade-history': {value: [entry('a', 'PoE 2 bow', '2', 'poe2/Standard'), entry('b', 'PoE 1 ring', '1', 'Standard')], expiresAt: null}};
+  // pathofexile2.com wraps the trade page in <div id="app"><main class="trade__main"> rather than #trade.
+  const page = PAGE.replace('<div class="container-fluid full"><div id="trade">', '<div id="app"><main class="trade__main">').replace('</div></div></body>', '</main></div></body>');
+  const {document} = await load({origin: 'https://pathofexile2.com', path: '/trade/search/poe2/Standard/abc123', stored, page});
+  assert.ok(!document.getElementById('trade'));
+  assert.ok(document.getElementById('better-trading-root'));
+  click(tab(document, 'History'));
+  await sleep(100);
+  assert.deepEqual([...document.querySelectorAll('.bt-history-entry-title')].map((t) => t.textContent), ['PoE 2 bow']);
+  assert.equal(document.querySelector('.bt-history-entry-link').getAttribute('href'), 'https://pathofexile2.com/trade/search/poe2/Standard/a');
+});
+
+test('starts when the trade page is drawn after the extension loads (pathofexile2.com)', async () => {
+  const page = PAGE.replace('<div class="container-fluid full"><div id="trade">', '<div id="app"><main class="trade__main">').replace('</div></div></body>', '</main></div></body>');
+  let main;
+  // The site adds <main class="trade__main"> only after the extension has loaded.
+  const {document} = await load({origin: 'https://pathofexile2.com', path: '/trade/search/poe2/Standard/abc123', page, beforeContent: (window) => {
+    main = window.document.querySelector('main.trade__main');
+    main.remove();
+  }});
+  assert.ok(!document.getElementById('better-trading-root'));
+  document.getElementById('app').appendChild(main);
+  await sleep(50);
+  assert.ok(document.getElementById('better-trading-root'));
+});
+
+test('early.js marks the page before it is drawn, remembering a hidden panel', () => {
+  for (const [collapsed, expected] of [[null, false], ['true', true]]) {
+    const {window} = new JSDOM('<html><head></head></html>', {url: 'https://pathofexile2.com/trade', runScripts: 'outside-only'});
+    if (collapsed) window.localStorage.setItem('bt-side-panel-collapsed', collapsed);
+    window.eval(readFileSync(new URL('../dist/chrome/early.js', import.meta.url), 'utf8'));
+    assert.ok(window.document.documentElement.classList.contains('bt-starting'));
+    assert.equal(window.document.documentElement.classList.contains('bt-start-collapsed'), expected);
+  }
+});
+
+test('the manifest loads the styles and early.js before the page is drawn', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../dist/chrome/manifest.json', import.meta.url), 'utf8'));
+  const early = manifest.content_scripts.find((script) => script.js.includes('early.js'));
+  assert.equal(early.run_at, 'document_start');
+  assert.deepEqual(early.css, ['content.css']);
+});
+
+test('Bulk: Collapse all folds every seller, Expand all opens them again', async () => {
+  const {document} = await load();
+  const first = document.querySelector('.resultset > div.row[data-id]');
+  for (let i = document.querySelectorAll('.resultset > div.row[data-id]').length; i < 4; i++) {
+    const copy = first.cloneNode(true);
+    copy.setAttribute('data-id', `copy${i}`);
+    first.parentNode.append(copy);
+  }
+  // Two sellers with two listings each.
+  [...document.querySelectorAll('.resultset > div.row[data-id]')].forEach((row, i) =>
+    row.querySelectorAll('.profile-link a').forEach((a) => {
+      a.textContent = i < 2 ? 'SellerA#1' : 'SellerB#2';
+      a.href = `/account/view-profile/${a.textContent}`;
+    })
+  );
+  click(tab(document, 'Bulk'));
+  await sleep(50);
+  const sellers = () => [...document.querySelectorAll('.bt-bulk-seller')];
+  const foldAll = () => document.querySelector('.bt-bulk-fold-all');
+  assert.equal(sellers().length, 2);
+  assert.equal(foldAll().textContent.trim(), 'Collapse all');
+
+  click(foldAll());
+  await sleep(50);
+  assert.ok(sellers().every((seller) => seller.classList.contains('is-folded')));
+  assert.equal(document.querySelectorAll('.bt-bulk-listing').length, 0);
+  assert.equal(foldAll().textContent.trim(), 'Expand all');
+
+  // Opening one seller by hand turns the button back to Collapse all.
+  click(sellers()[0].querySelector('.bt-bulk-seller-header'));
+  await sleep(50);
+  assert.equal(foldAll().textContent.trim(), 'Collapse all');
+
+  click(foldAll());
+  await sleep(50);
+  click(foldAll());
+  await sleep(50);
+  assert.ok(sellers().every((seller) => !seller.classList.contains('is-folded')));
+  assert.equal(document.querySelectorAll('.bt-bulk-listing').length, 4);
+});
+

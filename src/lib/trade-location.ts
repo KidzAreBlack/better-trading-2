@@ -10,9 +10,21 @@ export interface TradeLocation {
   isLive: boolean;
 }
 
-const BASE_URL = 'https://www.pathofexile.com';
+const POE1_ORIGIN = 'https://www.pathofexile.com';
+const POE2_ORIGIN = 'https://pathofexile2.com';
 const REALMS = ['xbox', 'sony', 'poe2'];
 const POLLING_INTERVAL_MS = 500;
+
+// pathofexile2.com/trade is the PoE 2 trade site on its own address; www.pathofexile.com
+// has it under /trade2.
+export const onPoe2Site = (): boolean => /(^|\.)pathofexile2\.com$/.test(window.location.hostname);
+
+// Where a game's trade pages and data live: PoE 2 stays on pathofexile2.com when that is
+// the site in use.
+export const tradeSite = (version: TradeSiteVersion): {origin: string; path: string} => {
+  if (version === '1') return {origin: POE1_ORIGIN, path: 'trade'};
+  return onPoe2Site() ? {origin: POE2_ORIGIN, path: 'trade'} : {origin: POE1_ORIGIN, path: 'trade2'};
+};
 
 const parseTradePath = (pathname: string): TradeLocation => {
   const parts = pathname.split('/').slice(1);
@@ -27,7 +39,7 @@ const parseTradePath = (pathname: string): TradeLocation => {
   }
 
   return {
-    version: versionPart === 'trade2' ? '2' : '1',
+    version: versionPart === 'trade2' || onPoe2Site() ? '2' : '1',
     type: type || null,
     league: league ? decodeURIComponent(league) : null,
     slug: slug || null,
@@ -37,8 +49,10 @@ const parseTradePath = (pathname: string): TradeLocation => {
 
 export const currentLocation = (): TradeLocation => parseTradePath(window.location.pathname);
 
-export const tradeUrl = (version: TradeSiteVersion, type: string, slug: string, league: string): string =>
-  [BASE_URL, version === '2' ? 'trade2' : 'trade', type, league, slug].join('/');
+export const tradeUrl = (version: TradeSiteVersion, type: string, slug: string, league: string): string => {
+  const {origin, path} = tradeSite(version);
+  return [origin, path, type, league, slug].join('/');
+};
 
 export const sameLocation = (
   a: Pick<TradeLocation, 'version' | 'type' | 'league' | 'slug'>,

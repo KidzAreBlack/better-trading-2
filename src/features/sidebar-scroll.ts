@@ -1,3 +1,5 @@
+import {tradeRoot} from '../lib/trade-root';
+
 // Mouse-wheel over the sidebar: the sidebar scrolls while it has more to show
 // in that direction; once it is at its end (or has nothing to scroll), the
 // trade page scrolls instead, straight away.
@@ -10,7 +12,7 @@ const findPageScroller = (): Element | null => {
   if (root && root.scrollHeight > root.clientHeight) return root;
 
   // Some layouts scroll an inner element instead of the window.
-  for (let element = document.getElementById('trade'); element; element = element.parentElement) {
+  for (let element: HTMLElement | null = tradeRoot(); element; element = element.parentElement) {
     const {overflowY} = getComputedStyle(element);
     if (/(auto|scroll)/.test(overflowY) && element.scrollHeight > element.clientHeight) return element;
   }
