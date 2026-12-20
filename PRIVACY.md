@@ -28,7 +28,7 @@ and they go only where you put them.
   currency price lists. The request contains only the league name and price category, nothing about you.
 - **pobb.in** (`https://pobb.in`): only when you use **Add build** with a pobb.in link, the extension
   downloads that build's Path of Building code from pobb.in. Nothing about you is sent.
-- **pathofexile.com**: the extension runs on the trade site's pages and reads them to add its tools.
+- **pathofexile.com** and **pathofexile2.com**: the extension runs on the trade site's pages and reads them to add its tools.
   When you use **Load all** or **Next 100**, it presses the site's own buttons and runs searches
   just as you would. **Add build** reads the site's public stat and item lists to build its searches. It sends nothing elsewhere.
 - **web.poecdn.com**: currency icons shown next to prices are loaded from Grinding Gear Games'
@@ -39,11 +39,11 @@ There is no analytics, tracking, advertising or remote code.
 ## Permissions
 
 - `storage`: keeps your bookmarks, history and the price cache.
-- `downloads`: saves the automatic bookmark backup to `Downloads/Better Trading 2/backup.txt` on your
+- `downloads`: saves the automatic bookmark backup to `Downloads/Better Trading 2/firefox_backup.txt` (or `chrome_backup.txt`...) on your
   computer (a setting, on by default). Nothing is uploaded anywhere.
 - `notifications`: shows a desktop notification when a live search finds new items, only if you turn
   that setting on (off by default).
-- Access to `www.pathofexile.com/trade*`: shows the sidebar and search tools on the trade site.
+- Access to `www.pathofexile.com/trade*` and `pathofexile2.com/trade*`: shows the sidebar and search tools on the trade site.
 - Access to `poe.ninja`: downloads public price data for equivalent prices.
 - Access to `pobb.in`: downloads a shared build when you paste a pobb.in link into **Add build**.
 

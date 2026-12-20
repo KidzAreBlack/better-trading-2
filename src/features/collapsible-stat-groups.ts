@@ -82,10 +82,24 @@ const load = () => {
   }
 };
 
-const handleClick = (event: Event) => {
+const headingOf = (event: Event): Element | null => {
   const target = event.target as Element | null;
   const heading = target && target.closest ? target.closest('.multiselect__option--disabled') : null;
-  if (!isActive() || !heading || !heading.closest(STAT_SELECT_SELECTOR)) return;
+  return isActive() && heading && heading.closest(STAT_SELECT_SELECTOR) ? heading : null;
+};
+
+// The site closes the list when you press on a heading (it now listens for the press, not
+// just the click), so a heading click folded the group and then shut the list. Keep the
+// press to ourselves so the list stays open and you see the group fold.
+const handlePress = (event: Event) => {
+  if (!headingOf(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+};
+
+const handleClick = (event: Event) => {
+  const heading = headingOf(event);
+  if (!heading) return;
 
   const group = groupOfItem(heading.closest('li')?.nextElementSibling ?? null);
   if (!group) return;
@@ -151,6 +165,7 @@ export default function setupCollapsibleStatGroups() {
   render();
   on('settings-change', render);
 
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) document.addEventListener(type, handlePress, true);
   document.addEventListener('click', handleClick, true);
   document.addEventListener('keydown', handleKeyboard, true);
   document.addEventListener('input', handleKeyboard, true);

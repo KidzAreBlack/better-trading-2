@@ -7,6 +7,7 @@
 // scripts/build-tier-data.py. Path of Exile 1 only for now.
 
 import {assetUrl} from '../lib/ext';
+import {currentLocation} from '../lib/trade-location';
 import {onPageChange} from '../lib/page-watch';
 import {getCategory, getName} from '../lib/search-panel';
 import {isAdvancedFilteringOn, isEnabled} from '../lib/settings';
@@ -60,7 +61,7 @@ const normalize = (text: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const isSupportedSite = () => !/^\/trade2/.test(window.location.pathname);
+const isSupportedSite = () => currentLocation().version === '1';
 
 // ---- Reading the page -------------------------------------------------------
 

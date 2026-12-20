@@ -11,50 +11,64 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0.8',
+    title: 'Update 2.0.8',
+    features: [
+      'Now works on pathofexile2.com/trade too',
+      'Added a Collapse all button to Bulk',
+      'Fuzzy search now adds the ~ when you edit a stat too, not just when you type in an empty box',
+    ],
+    fixes: [
+      'Fixed the trade page jumping sideways while it loads',
+      'Fixed stat filter groups not collapsing (the list closed when you clicked a heading)',
+      'Fixed the + / \u2212 mod buttons sometimes being off-centre',
+    ],
+  },
+  {
     version: '2.0.7',
     title: 'Update 2.0.7',
     changes: [
-      'History shows only the searches of the game you are on (PoE 1 or PoE 2), like bookmark folders; each game keeps its own 50, and Clear history clears only that game\u2019s',
-      'Sturdier against trade site changes: the panel sets its own base styles, currency icons fall back to their names, and the font falls back to Georgia',
+      'History is now split by game, so PoE 1 and PoE 2 searches don\u2019t mix. Clear history only clears the game you\u2019re on',
+      'Less likely to break next time the trade site changes',
     ],
     fixes: [
-      'The panel looks right again after the trade site\u2019s update: no underlined names, normal text size',
-      '"Restore from file" text is sharp again (it was drawn in a smeared fake bold)',
+      'Fixed the panel looking off after the trade site update (underlined names, wrong text size)',
+      'Fixed blurry "Restore from file" text',
     ],
   },
   {
     version: '2.0.6',
     title: 'Update 2.0.6',
     features: [
-      'Pick the live alert sound for each search: click the "Live alert" line above live results (saved on the bookmark when the search is one)',
-      'Your settings are now saved in backups: on/off options, default live alert sound and volume, highlight colour',
-      'Quick filter stat list: a heading for each kind of mod (Pseudo, Explicit…)',
+      'Each live search can have its own alert sound. Click "Live alert" above the results to pick one',
+      'Backups now include your settings',
+      'Quick filter stat list is split into Pseudo, Explicit, etc.',
     ],
     changes: [
-      'A single click outside a window no longer closes it; double-click to close',
-      'Moving bookmarks and folders shows a line where they will land, including the last spot',
-      'Bookmark trade: Save is a full-width bar again',
+      'Windows now close on double-click instead of a single click outside',
+      'Dragging bookmarks and folders shows where they\u2019ll drop, including the last spot',
+      'Save in Bookmark trade is back to a full-width bar',
     ],
     fixes: [
-      'Quick filter presets and + / \u2212 on result mods work again after the trade site\u2019s update (they showed "Could not reach the search form")',
+      'Fixed Quick filter presets and the + / \u2212 mod buttons after the trade site update ("Could not reach the search form")',
     ],
   },
   {
     version: '2.0.5',
     title: 'Update 2.0.5',
     features: [
-      'Quick filter presets are now saved in backups (restoring skips presets you already have)',
-      'Automatic backup saves one file per browser (firefox_backup.txt, chrome_backup.txt…)',
+      'Backups now include Quick filter presets',
+      'Auto backup saves a separate file for each browser (firefox_backup.txt, chrome_backup.txt...)',
     ],
     changes: [
-      '"Live search custom sound" is now off by default; the trade site’s own sound plays',
-      'Moving a Quick filter preset shows a single marker where it will land',
+      'Custom live search sound is off by default now, so you get the trade site\u2019s sound',
+      'Dragging a Quick filter preset shows one marker where it\u2019ll drop',
     ],
     fixes: [
-      'Firefox: "Register current trade" and "Add build" did nothing',
-      'Firefox: backup "Save file" could fail, and clicking a live search notification didn’t open the tab',
-      'Automatic backup no longer replaces a good backup with an empty file',
-      'Checkbox tick is centred, and boxes keep their size when labels wrap',
+      'Fixed "Register current trade" and "Add build" doing nothing in Firefox',
+      'Fixed "Save file" sometimes failing in Firefox, and live search notifications not opening the tab',
+      'Fixed auto backup sometimes overwriting a good backup with an empty file',
+      'Fixed off-centre checkbox ticks and boxes shrinking when the label wraps',
     ],
   },
 ];

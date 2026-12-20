@@ -6,7 +6,7 @@ import {cpSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 
 const watch = process.argv.includes('--watch');
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-const TRADE_MATCHES = ['*://www.pathofexile.com/trade*'];
+const TRADE_MATCHES = ['*://www.pathofexile.com/trade*', '*://pathofexile2.com/trade*', '*://www.pathofexile2.com/trade*'];
 const NINJA_HOST = 'https://poe.ninja/*';
 // "Add build" reads Path of Building codes from pobb.in links.
 const POBB_HOST = 'https://pobb.in/*';
@@ -21,17 +21,20 @@ const baseManifest = {
   version: pkg.version,
   homepage_url: 'https://github.com/KidzAreBlack/better-trading-2',
   icons: {16: 'assets/icon16.png', 32: 'assets/icon32.png', 48: 'assets/icon48.png', 128: 'assets/icon128.png'},
-  // downloads: the automatic bookmark backup file (Downloads/Better Trading 2/backup.txt).
+  // downloads: the automatic bookmark backup file (Downloads/Better Trading 2/<browser>_backup.txt).
   // notifications: the optional desktop notification when a live search finds new items.
   permissions: ['storage', 'downloads', 'notifications'],
   // Price data for the "equivalent prices" feature is fetched from poe.ninja by the background script.
   host_permissions: [NINJA_HOST, POBB_HOST],
   content_scripts: [
-    {matches: TRADE_MATCHES, js: ['content.js'], css: ['content.css'], run_at: 'document_idle'},
+    // Tiny: leaves room for the side panel before the site draws, so the page does not jump.
+    // The styles go in with it so they are there before the site's first frame.
+    {matches: TRADE_MATCHES, js: ['early.js'], css: ['content.css'], run_at: 'document_start'},
+    {matches: TRADE_MATCHES, js: ['content.js'], run_at: 'document_idle'},
     // Runs in the page itself, to add stat filters to the site's search form (Plus / Minus on result mods).
     {matches: TRADE_MATCHES, js: ['page.js'], run_at: 'document_idle', world: 'MAIN'},
   ],
-  web_accessible_resources: [{resources: ['assets/*'], matches: ['*://www.pathofexile.com/*']}],
+  web_accessible_resources: [{resources: ['assets/*'], matches: ['*://www.pathofexile.com/*', '*://pathofexile2.com/*', '*://www.pathofexile2.com/*']}],
 };
 
 const manifests = {
@@ -72,7 +75,7 @@ const noInnerHtml = {
 };
 
 const options = (target) => ({
-  entryPoints: {content: 'src/main.tsx', background: 'src/background.ts', page: 'src/page-world.ts'},
+  entryPoints: {early: 'src/early.ts', content: 'src/main.tsx', background: 'src/background.ts', page: 'src/page-world.ts'},
   outdir: `dist/${target}`,
   bundle: true,
   format: 'iife',

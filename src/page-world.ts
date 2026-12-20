@@ -80,8 +80,8 @@ const makeForm = (state: FormState, store?: Store): SearchForm => ({
 let lastFound: Element | null = null;
 
 const findForm = (): SearchForm | null => {
-  // 1. #trade (and wherever it was found last time).
-  for (const element of [lastFound, document.getElementById('trade')]) {
+  // 1. #trade or pathofexile2.com's #app (and wherever it was found last time).
+  for (const element of [lastFound, document.getElementById('trade'), document.getElementById('app')]) {
     const store = storeOf(element);
     const state = formIn(store);
     if (state) return makeForm(state, store);

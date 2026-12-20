@@ -2,8 +2,9 @@ import {isEnabled} from '../lib/settings';
 
 // Fuzzy search: puts "~" in front of what you type in the trade site's main search
 // box and in the stat filter boxes. (On the trade site, a leading "~" turns on fuzzy
-// matching.) It is only added when you start typing in an empty box, so if you
-// delete the "~" it stays deleted.
+// matching.) It is added whether you start in an empty box or edit text already there
+// (say, changing "Lightning" to "Fire" in a stat), and the cursor stays where you are
+// typing. If you delete the "~" it stays deleted until you leave the box or empty it.
 
 const FUZZY_PREFIX = '~';
 
@@ -24,24 +25,15 @@ const isStatFilterInput = (input: HTMLInputElement) => {
   return Boolean(input.closest('.filter-group-body')) && !input.closest('.filter-group-header');
 };
 
-// Whether each box was empty just before the current change. Text that is all
-// selected counts as empty: typing replaces all of it.
-const wasEmpty = new WeakMap<HTMLInputElement, boolean>();
-
-const isAllSelected = (input: HTMLInputElement) => {
-  try {
-    return input.selectionStart === 0 && input.selectionEnd === input.value.length;
-  } catch (_error) {
-    return false;
-  }
-};
+// What each box held just before the current change.
+const before = new WeakMap<HTMLInputElement, string>();
+// Boxes where you deleted the "~": it is not put back until the box is emptied or left.
+const optedOut = new WeakSet<HTMLInputElement>();
 
 const handleBeforeInput = (event: Event) => {
-  if (!isEnabled('fuzzy-search')) return;
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
-  const replacesAll = /^insert/.test((event as InputEvent).inputType || 'insertText') && isAllSelected(input);
-  wasEmpty.set(input, input.value === '' || replacesAll);
+  before.set(input, input.value);
 };
 
 const handleInput = (event: Event) => {
@@ -53,17 +45,32 @@ const handleInput = (event: Event) => {
   if (!isEnabled('fuzzy-search')) return;
 
   const value = input.value;
-  if (!value || value.startsWith(FUZZY_PREFIX)) return;
-  // Only when typing starts in an empty box (not after you removed the "~").
-  if (!wasEmpty.get(input)) return;
+  const previous = before.get(input) ?? '';
+  if (!value) {
+    optedOut.delete(input);
+    return;
+  }
+  if (value.startsWith(FUZZY_PREFIX)) return;
+  // You deleted the "~" yourself: leave it out. (Typing over a selection that held it puts it back.)
+  if (previous.startsWith(FUZZY_PREFIX) && /^delete/.test((event as InputEvent).inputType || '')) optedOut.add(input);
+  if (optedOut.has(input)) return;
   if (!isMainSearchInput(input) && !isStatFilterInput(input)) return;
 
+  // Put the "~" in front, and keep the cursor (or selection) where you were typing.
   // This runs before the trade site's own listener, so it sees the prefixed value.
+  const {selectionStart, selectionEnd, selectionDirection} = input;
   input.value = `${FUZZY_PREFIX}${value}`;
-  input.setSelectionRange(input.value.length, input.value.length);
+  if (selectionStart === null || selectionEnd === null) return;
+  input.setSelectionRange(selectionStart + 1, selectionEnd + 1, selectionDirection ?? undefined);
+};
+
+// Leaving a box (or opening a stat again) starts fresh.
+const handleFocus = (event: Event) => {
+  if (event.target instanceof HTMLInputElement) optedOut.delete(event.target);
 };
 
 export default function setupFuzzySearch() {
   document.addEventListener('beforeinput', handleBeforeInput, true);
   document.addEventListener('input', handleInput, true);
+  document.addEventListener('focusin', handleFocus, true);
 }

@@ -10,7 +10,7 @@ Bookmarks and search tools for the Path of Exile 1 & 2 trade sites. Unofficial r
 ## Long description
 
 Better Trading 2 is an unofficial community rewrite of Better Trading, the sidebar for the Path of Exile
-trade site (pathofexile.com/trade and /trade2). It is not made by, affiliated with or endorsed by
+trade site (pathofexile.com/trade and /trade2, and pathofexile2.com/trade). It is not made by, affiliated with or endorsed by
 Exile Center (the authors of Better Trading) or Grinding Gear Games.
 
 BOOKMARKS
@@ -88,8 +88,10 @@ Path of Exile trade website.
   "equivalent prices" on trade results. Only the league name is sent.
 - Host permission `https://pobb.in/*`: when the user pastes a pobb.in link into "Add build", downloads
   that shared Path of Building build so its items can be turned into trade searches.
-- Content script on `*://www.pathofexile.com/trade*`: shows the sidebar and search tools on the
-  trade site, the only site the extension works on.
+- Content script on `*://www.pathofexile.com/trade*` and `*://pathofexile2.com/trade*` (and its `www.`
+  form): shows the sidebar and search tools on the trade site, the only site the extension works on.
+  A tiny part (`early.js`) runs as the page starts loading, only to keep room for the sidebar so the
+  page does not jump when it appears.
 
 **Remote code:** No, I am not using remote code. All JavaScript is in the package.
 
@@ -120,6 +122,8 @@ sell data, does not use it for unrelated purposes, and does not use it for credi
 > (`build.mjs`). No remote code, and no innerHTML assignments: the build turns the bundled Preact
 > library's innerHTML writes (only for dangerouslySetInnerHTML, never used here) into textContent.
 > `assets/data/poe1-tiers.json` is static data generated from RePoE (`scripts/build-tier-data.py`).
+> `early.js` runs at document_start only to add two classes to <html> (from the page's own localStorage)
+> so content.css can keep room for the sidebar before it is drawn.
 > `page.js` runs in the trade page itself (content script with world MAIN) only to change the site's own
 > search form (adding stat filters and filters the user picks) and to mute the site's own live-search
 > sound when the user chose a different one; it talks to the content script with DOM CustomEvents.
@@ -127,7 +131,7 @@ sell data, does not use it for unrelated purposes, and does not use it for credi
 > `notifications` shows an optional live-search notification (off by default).
 > Network use: poe.ninja public price API and pobb.in shared builds (only when the user pastes a pobb.in
 > link into "Add build") from the background script; the trade site's own data lists from
-> www.pathofexile.com; images from web.poecdn.com. No personal data is collected or sent.
+> www.pathofexile.com or pathofexile2.com (whichever trade site is open); images from web.poecdn.com. No personal data is collected or sent.
 > To test: open https://www.pathofexile.com/trade/search/Standard; the Better Trading 2 sidebar appears beside the trade page.
 
 ## Before each new version
